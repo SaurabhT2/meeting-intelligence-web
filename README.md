@@ -1,3 +1,3 @@
-# Whisper Platform Web
+# Meeting Workspace Web
 
-Private web client for the shared Whisper meeting intelligence backend.
+Private web client for the meeting intelligence backend.
