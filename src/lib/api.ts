@@ -25,6 +25,15 @@ export type MeetingNotes = {
   participants: string[];
 };
 
+export type MeetingNotesJob = {
+  meeting_id: string;
+  job_id: string | null;
+  status: "not_started" | "queued" | "processing" | "succeeded" | "failed" | "cancelled";
+  artifact_id: string | null;
+  generated_by: string | null;
+  error_code: string | null;
+};
+
 export type TranscriptionJob = {
   job_id: string;
   status: "upload_pending" | "queued" | "processing" | "succeeded" | "failed" | "cancelled";
