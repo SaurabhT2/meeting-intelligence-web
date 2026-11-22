@@ -1,0 +1,63 @@
+export type MeetingDetail = {
+  meeting_id: string;
+  title: string;
+  source: string;
+  started_at: string | null;
+  ended_at: string | null;
+  transcript_id: string | null;
+  transcript: string | null;
+  language: string | null;
+  model: string | null;
+  segments: Array<Record<string, unknown>>;
+  speakers: Array<Record<string, unknown>>;
+  diarization_provider: string | null;
+  diarization_model: string | null;
+  created_at: string;
+};
+
+export type MeetingNotes = {
+  title: string;
+  executive_summary: string;
+  key_points: Array<{ text: string; start_seconds?: number | null }>;
+  decisions: Array<{ text: string; rationale?: string | null; start_seconds?: number | null }>;
+  action_items: Array<{ task: string; owner?: string | null; due_date?: string | null; status: string }>;
+  open_questions: Array<{ text: string; start_seconds?: number | null }>;
+  participants: string[];
+};
+
+export type TranscriptionJob = {
+  job_id: string;
+  status: "upload_pending" | "queued" | "processing" | "succeeded" | "failed" | "cancelled";
+  source: string;
+  created_at: string;
+  updated_at: string;
+  provider: string | null;
+  error_code: string | null;
+  meeting_id: string | null;
+  transcript_id: string | null;
+  language: string | null;
+  requested_model: string | null;
+};
+
+const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
+
+export async function apiRequest<T>(path: string, accessToken: string, init: RequestInit = {}): Promise<T> {
+  if (!apiBase) throw new Error("Set NEXT_PUBLIC_API_BASE_URL before connecting to the backend.");
+  const response = await fetch(`${apiBase}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const detail = payload?.detail;
+    throw new Error(typeof detail === "string" ? detail : detail?.message || detail?.code || `Request failed (${response.status})`);
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export const apiConfigured = Boolean(apiBase);
