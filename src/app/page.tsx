@@ -1,12 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AudioLines, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, LoaderCircle, LogOut, Mic2, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
+import { Activity, AudioLines, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type TranscriptionJob } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes };
+
+type RecordingEntry = {
+  id: string;
+  filename: string;
+  status: "upload_pending" | "queued" | "processing" | "succeeded" | "failed" | "cancelled";
+  source: string;
+  created_at: string;
+  uploaded_at: string | null;
+  meeting_id: string | null;
+  transcript_id: string | null;
+  language: string | null;
+  requested_model: string | null;
+  error_code: string | null;
+  kind: "job" | "meeting";
+};
 
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 const ALLOWED_AUDIO_TYPES = new Set([
@@ -38,6 +53,10 @@ export default function Home() {
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
   const [notes, setNotes] = useState<MeetingNotes | null>(null);
   const [error, setError] = useState("");
+  const [recordings, setRecordings] = useState<RecordingEntry[]>([]);
+  const [recordingsLoading, setRecordingsLoading] = useState(false);
+  const [recordingsError, setRecordingsError] = useState("");
+  const [recordingFilter, setRecordingFilter] = useState<"all" | "active" | "completed" | "attention">("all");
 
   useEffect(() => {
     if (!supabase) return;
@@ -47,6 +66,107 @@ export default function Home() {
   }, []);
 
   const token = session?.access_token;
+
+  const loadRecordings = useCallback(async () => {
+    if (!supabase || !session?.user.id) return;
+    setRecordingsLoading(true);
+    setRecordingsError("");
+    try {
+      const [jobsResult, meetingsResult] = await Promise.all([
+        supabase.from("transcription_jobs")
+          .select("id,status,source,filename,created_at,uploaded_at,meeting_id,transcript_id,language,requested_model,error_code")
+          .eq("owner_id", session.user.id)
+          .order("created_at", { ascending: false })
+          .limit(100),
+        supabase.from("meetings")
+          .select("id,owner_id,title,source,created_at")
+          .eq("owner_id", session.user.id)
+          .order("created_at", { ascending: false })
+          .limit(100),
+      ]);
+      if (jobsResult.error) throw jobsResult.error;
+      if (meetingsResult.error) throw meetingsResult.error;
+
+      const meetingRows = meetingsResult.data ?? [];
+      const meetingsById = new Map(meetingRows.map((meeting) => [meeting.id, meeting]));
+      const linkedMeetingIds = new Set<string>();
+      const jobEntries: RecordingEntry[] = (jobsResult.data ?? []).map((job) => {
+        if (job.meeting_id) linkedMeetingIds.add(job.meeting_id);
+        const meeting = job.meeting_id ? meetingsById.get(job.meeting_id) : undefined;
+        return {
+          id: job.id,
+          filename: meeting?.title || job.filename,
+          status: job.status as RecordingEntry["status"],
+          source: job.source,
+          created_at: job.created_at,
+          uploaded_at: job.uploaded_at,
+          meeting_id: job.meeting_id,
+          transcript_id: job.transcript_id,
+          language: job.language,
+          requested_model: job.requested_model,
+          error_code: job.error_code,
+          kind: "job",
+        };
+      });
+      const standaloneMeetings: RecordingEntry[] = meetingRows
+        .filter((meeting) => !linkedMeetingIds.has(meeting.id))
+        .map((meeting) => ({
+          id: `meeting:${meeting.id}`,
+          filename: meeting.title,
+          status: "succeeded",
+          source: meeting.source,
+          created_at: meeting.created_at,
+          uploaded_at: meeting.created_at,
+          meeting_id: meeting.id,
+          transcript_id: null,
+          language: null,
+          requested_model: null,
+          error_code: null,
+          kind: "meeting",
+        }));
+      setRecordings([...jobEntries, ...standaloneMeetings]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
+    } catch (e) {
+      setRecordingsError(e instanceof Error ? e.message : "Unable to load your recordings.");
+    } finally {
+      setRecordingsLoading(false);
+    }
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    if (session?.user.id) void loadRecordings();
+  }, [session?.user.id, loadRecordings]);
+
+  const hasActiveRecordings = recordings.some((recording) =>
+    recording.status === "queued" || recording.status === "processing"
+  );
+
+  useEffect(() => {
+    if (!token || !hasActiveRecordings) return;
+    const timer = window.setInterval(() => void loadRecordings(), 6000);
+    return () => window.clearInterval(timer);
+  }, [token, hasActiveRecordings, loadRecordings]);
+
+  const completedCount = recordings.filter((recording) => recording.status === "succeeded").length;
+  const activeCount = recordings.filter((recording) =>
+    recording.status === "queued" || recording.status === "processing"
+  ).length;
+  const attentionCount = recordings.filter((recording) =>
+    recording.status === "upload_pending" || recording.status === "failed" || recording.status === "cancelled"
+  ).length;
+  const filteredRecordings = recordings.filter((recording) => {
+    if (recordingFilter === "active") return recording.status === "queued" || recording.status === "processing";
+    if (recordingFilter === "completed") return recording.status === "succeeded";
+    if (recordingFilter === "attention") return recording.status === "upload_pending" || recording.status === "failed" || recording.status === "cancelled";
+    return true;
+  });
+
+  const viewTranscript = async (id: string) => {
+    await loadMeeting(id);
+    window.setTimeout(() => {
+      document.getElementById("transcript-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+  };
 
   const sendMagicLink = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -120,7 +240,8 @@ export default function Home() {
         { method: "POST" },
       );
       setJob(completed);
-    } catch (e) { setError(e instanceof Error ? e.message : "Audio upload failed."); }
+      await loadRecordings();
+    } catch (e) { setError(e instanceof Error ? e.message : "Audio upload failed."); void loadRecordings(); }
     finally { setBusy(false); }
   };
 
@@ -134,7 +255,7 @@ export default function Home() {
         setJob(updated);
         if (updated.status === "succeeded" && updated.meeting_id) {
           const detail = await apiRequest<MeetingDetail>(`/api/v1/meetings/${updated.meeting_id}`, token);
-          if (active) { setMeeting(detail); setMeetingId(detail.meeting_id); }
+          if (active) { setMeeting(detail); setMeetingId(detail.meeting_id); void loadRecordings(); }
         }
       } catch (e) { if (active) setError(e instanceof Error ? e.message : "Unable to refresh job."); }
     }, 4000);
@@ -190,19 +311,19 @@ export default function Home() {
       <aside className="sidebar">
         <div className="side-brand"><div className="brand-mark small"><AudioLines size={19} /></div><span>whisper<span className="brand-dot">.</span></span></div>
         <div className="workspace-label">WORKSPACE</div>
-        <div className="nav-item active"><Activity size={17} /> Overview</div>
-        <div className="nav-item"><FileText size={17} /> Meetings <span className="soon">ID lookup</span></div>
-        <div className="nav-item"><Headphones size={17} /> Transcription</div>
+        <a className="nav-item active" href="#top"><Activity size={17} /> Overview</a>
+        <a className="nav-item" href="#recordings"><ListMusic size={17} /> My recordings</a>
+        <a className="nav-item" href="#upload"><Headphones size={17} /> Transcribe</a>
         <div className="sidebar-bottom"><div className="secure-label"><ShieldCheck size={15} /> Private workspace</div><div className="user-row"><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div><div className="user-meta"><strong>{session.user.email}</strong><span>Personal account</span></div><button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={16} /></button></div></div>
       </aside>
-      <section className="main-panel">
+      <section className="main-panel" id="top">
         <header className="topbar"><div><p className="eyebrow">YOUR WORKSPACE</p><h1>Meeting intelligence</h1></div><div className="topbar-right"><span className="status-pill"><span /> Backend {apiConfigured ? "configured" : "not configured"}</span><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div></div></header>
         {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
         {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
         <div className="welcome-row"><div><h2>Good to see you.</h2><p className="muted">Bring a recording or open a meeting already synced from your Android device.</p></div><div className="date-chip"><Clock3 size={15} /> Your private workspace</div></div>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <div className="content-grid">
-          <section className="panel upload-panel"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Upload audio for private server-side processing.</p></div></div><span className="step-label">01 / AUDIO</span></div>
+          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Upload audio for private server-side processing.</p></div></div><span className="step-label">01 / AUDIO</span></div>
             <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/*,.mp3,.wav,.m4a,.mp4,.webm,.ogg,.flac" onChange={e => setFile(e.target.files?.[0] || null)} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "MP3, WAV, M4A and other supported formats · 50 MiB maximum"}</span></label>
               <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div>
               <button className="primary" disabled={!file || busy || !apiConfigured}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
@@ -214,7 +335,70 @@ export default function Home() {
             {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div><div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load notes</button><button className="primary compact" onClick={generateNotes} disabled={busy}><Sparkles size={15} /> Generate notes</button></div></div>}
           </section>
         </div>
-        {meeting && <section className="panel transcript-panel"><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div></section>}
+        <section className="panel recordings-panel" id="recordings">
+          <div className="panel-heading">
+            <div><span className="panel-icon violet"><ListMusic /></span><div><h3>My recordings</h3><p>Track every upload and open its transcript when processing is complete.</p></div></div>
+            <button className="secondary compact refresh-button" onClick={() => void loadRecordings()} disabled={recordingsLoading}>
+              <RefreshCw size={14} className={recordingsLoading ? "spin" : ""} /> Refresh
+            </button>
+          </div>
+          <div className="recording-overview">
+            <div><strong>{recordings.length}</strong><span>Recordings</span></div>
+            <div><strong>{completedCount}</strong><span>Transcripts ready</span></div>
+            <div><strong>{activeCount}</strong><span>Processing</span></div>
+            <div><strong>{attentionCount}</strong><span>Needs attention</span></div>
+          </div>
+          <div className="recording-filters" role="group" aria-label="Filter recordings">
+            <button className={recordingFilter === "all" ? "selected" : ""} onClick={() => setRecordingFilter("all")}>All</button>
+            <button className={recordingFilter === "active" ? "selected" : ""} onClick={() => setRecordingFilter("active")}>Processing</button>
+            <button className={recordingFilter === "completed" ? "selected" : ""} onClick={() => setRecordingFilter("completed")}>Completed</button>
+            <button className={recordingFilter === "attention" ? "selected" : ""} onClick={() => setRecordingFilter("attention")}>Needs attention</button>
+          </div>
+          {recordingsError && <div className="notice recording-notice"><CircleAlert size={16} /> {recordingsError}</div>}
+          {recordingsLoading && recordings.length === 0 ? (
+            <div className="recordings-empty"><LoaderCircle className="spin" size={19} /> Loading your recordings…</div>
+          ) : filteredRecordings.length === 0 ? (
+            <div className="recordings-empty">
+              <FileAudio size={22} />
+              <strong>{recordings.length === 0 ? "No recordings yet" : "No recordings in this view"}</strong>
+              <span>{recordings.length === 0 ? "Upload an audio file above. It will appear here with its processing status and transcript." : "Try another filter to see your recordings."}</span>
+            </div>
+          ) : (
+            <div className="recording-list">
+              {filteredRecordings.map((recording) => {
+                const statusLabel = recording.kind === "meeting" ? "Synced" :
+                  recording.status === "upload_pending" ? "Upload incomplete" :
+                  recording.status === "queued" ? "Queued" :
+                  recording.status === "processing" ? "Processing" :
+                  recording.status === "succeeded" ? "Completed" :
+                  recording.status === "failed" ? "Failed" : "Cancelled";
+                const sourceLabel = recording.source === "web_upload" || recording.source === "web" ? "Web" :
+                  recording.source === "android_upload" || recording.source === "android" ? "Android" : "External device";
+                const canOpen = recording.status === "succeeded" && Boolean(recording.meeting_id);
+                return (
+                  <article className="recording-row" key={recording.id}>
+                    <div className="recording-file-icon"><FileAudio size={18} /></div>
+                    <div className="recording-details">
+                      <div className="recording-title">
+                        <strong>{recording.filename}</strong>
+                        <span className={`job-state ${recording.status}`}>{statusLabel}</span>
+                      </div>
+                      <p>{sourceLabel} · Added {new Date(recording.created_at).toLocaleString()}</p>
+                      {recording.status === "upload_pending" && <small>The upload did not complete. Choose the file above and upload it again.</small>}
+                      {recording.status === "failed" && <small>{recording.error_code || "Transcription failed. Review the upload and try again."}</small>}
+                      {recording.status === "succeeded" && <small>{recording.language ? `Language: ${recording.language}` : "Transcript available"}{recording.requested_model ? ` · Model: ${recording.requested_model}` : ""}</small>}
+                    </div>
+                    <div className="recording-actions">
+                      {canOpen && recording.meeting_id && <button className="secondary compact" onClick={() => void viewTranscript(recording.meeting_id as string)}><FileText size={14} /> View transcript <ChevronRight size={14} /></button>}
+                      {!canOpen && (recording.status === "queued" || recording.status === "processing") && <span className="recording-wait"><LoaderCircle size={14} className="spin" /> In progress</span>}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div></section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>AI-generated meeting intelligence</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p><div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.task}{item.owner ? ` — ${item.owner}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div></section>}
         <footer className="footer"><span>WHISPER MEETING INTELLIGENCE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
