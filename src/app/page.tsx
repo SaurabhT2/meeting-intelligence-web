@@ -68,16 +68,17 @@ export default function Home() {
   }, []);
 
   const token = session?.access_token;
+  const sessionId = session?.user.id;
 
   const loadRecordings = useCallback(async () => {
-    if (!supabase || !session?.user.id) return;
+    if (!supabase || !sessionId) return;
     setRecordingsLoading(true);
     setRecordingsError("");
     try {
       const [jobsResult, meetingsResult] = await Promise.all([
         supabase.from("transcription_jobs")
           .select("id,status,source,filename,created_at,uploaded_at,meeting_id,transcript_id,language,requested_model,error_code")
-          .eq("owner_id", session.user.id)
+          .eq("owner_id", sessionId)
           .order("created_at", { ascending: false })
           .limit(100),
         supabase.from("meetings")
@@ -133,11 +134,13 @@ export default function Home() {
     } finally {
       setRecordingsLoading(false);
     }
-  }, [session?.user.id]);
+  }, [sessionId]);
 
   useEffect(() => {
-    if (session?.user.id) void loadRecordings();
-  }, [session?.user.id, loadRecordings]);
+    if (!sessionId) return;
+    const timer = window.setTimeout(() => void loadRecordings(), 0);
+    return () => window.clearTimeout(timer);
+  }, [sessionId, loadRecordings]);
 
   const hasActiveRecordings = recordings.some((recording) =>
     recording.status === "queued" || recording.status === "processing"
@@ -288,12 +291,12 @@ export default function Home() {
     if (!token || !meeting) return;
     setBusy(true); setError(""); setNotesStatus("Submitting notes request to the local PC agent…");
     try {
-      const result = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${meeting.meeting_id}/notes`, token, {
+      const result = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${activeMeetingId}/notes`, token, {
         method: "POST", body: JSON.stringify({ regenerate }),
       });
       setNotesJob(result);
       if (result.status === "succeeded") {
-        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${meeting.meeting_id}/notes`, token);
+        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes`, token);
         setNotes(saved.notes);
         setNotesStatus("Notes saved to your shared workspace.");
       } else if (result.status === "queued" || result.status === "processing") {
@@ -311,26 +314,28 @@ export default function Home() {
     if (!token || !meeting) return;
     setBusy(true); setError("");
     try {
-      const result = await apiRequest<NotesResponse>(`/api/v1/meetings/${meeting.meeting_id}/notes`, token);
+      const result = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes`, token);
       setNotes(result.notes);
       setNotesStatus("Saved notes are available across your devices.");
     } catch (e) { setError(e instanceof Error ? e.message : "No saved notes found."); }
     finally { setBusy(false); }
   };
 
+  const activeMeetingId = meeting?.meeting_id;
+
   useEffect(() => {
-    if (!token || !meeting || !notesJob?.job_id ||
+    if (!token || !activeMeetingId || !notesJob?.job_id ||
         (notesJob.status !== "queued" && notesJob.status !== "processing")) return;
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
         const updated = await apiRequest<MeetingNotesJob>(
-          `/api/v1/meetings/${meeting.meeting_id}/notes/jobs/${notesJob.job_id}`, token,
+          `/api/v1/meetings/${activeMeetingId}/notes/jobs/${notesJob.job_id}`, token,
         );
         if (!active) return;
         setNotesJob(updated);
         if (updated.status === "succeeded") {
-          const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${meeting.meeting_id}/notes`, token);
+          const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes`, token);
           if (active) {
             setNotes(saved.notes);
             setNotesStatus("Notes saved to your shared workspace. They are now available on Android and web.");
@@ -345,7 +350,7 @@ export default function Home() {
       }
     }, 2500);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, meeting?.meeting_id, notesJob]);
+  }, [token, activeMeetingId, notesJob]);
 
   if (!session) return (
     <main className="auth-shell">
