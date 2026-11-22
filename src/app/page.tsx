@@ -97,9 +97,24 @@ export default function Home() {
           language: language || null,
         }) },
       );
-      const { error: storageError } = await supabase.storage.from(bucket)
-        .uploadToSignedUrl(upload.object_path, upload.upload_token, file, { contentType });
-      if (storageError) throw storageError;
+      setJob(upload.job);
+      try {
+        const { error: storageError } = await supabase.storage.from(bucket)
+          .uploadToSignedUrl(upload.object_path, upload.upload_token, file, {
+            contentType,
+            cacheControl: "3600",
+          });
+        if (storageError) throw storageError;
+      } catch (e) {
+        if (e instanceof TypeError && /fetch/i.test(e.message)) {
+          throw new Error(
+            `Browser could not complete the transfer to Supabase Storage. Job ${upload.job.job_id} remains upload_pending. Check the browser network/CORS connection and retry.`,
+          );
+        }
+        throw new Error(
+          `Supabase Storage upload failed: ${e instanceof Error ? e.message : "Unknown storage error"}`,
+        );
+      }
       const completed = await apiRequest<TranscriptionJob>(
         `/api/v1/transcriptions/${encodeURIComponent(upload.job.job_id)}/complete-upload`, token,
         { method: "POST" },
