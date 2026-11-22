@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, AudioLines, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
+import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type TranscriptionJob } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -287,7 +287,7 @@ export default function Home() {
   if (!session) return (
     <main className="auth-shell">
       <div className="auth-card">
-        <div className="brand-mark"><AudioLines size={23} /></div>
+        <div className="brand-mark"><FileAudio size={23} /></div>
         <p className="eyebrow">PRIVATE MEETING WORKSPACE</p>
         <h1>Every conversation,<br /><span>made useful.</span></h1>
         <p className="muted auth-copy">Transcribe, understand and follow through — with your own meeting intelligence workspace.</p>
@@ -309,7 +309,7 @@ export default function Home() {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="side-brand"><div className="brand-mark small"><AudioLines size={19} /></div><span>whisper<span className="brand-dot">.</span></span></div>
+        <div className="side-brand"><div className="brand-mark small"><FileAudio size={19} /></div><span>Meeting workspace</span></div>
         <div className="workspace-label">WORKSPACE</div>
         <a className="nav-item active" href="#top"><Activity size={17} /> Overview</a>
         <a className="nav-item" href="#recordings"><ListMusic size={17} /> My recordings</a>
@@ -400,7 +400,7 @@ export default function Home() {
         </section>
         {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div></section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>AI-generated meeting intelligence</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p><div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.task}{item.owner ? ` — ${item.owner}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div></section>}
-        <footer className="footer"><span>WHISPER MEETING INTELLIGENCE</span><span>Private by design · Your data stays in your workspace</span></footer>
+        <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
   );
