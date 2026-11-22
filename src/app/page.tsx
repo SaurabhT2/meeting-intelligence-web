@@ -8,6 +8,24 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes };
 
+const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
+const ALLOWED_AUDIO_TYPES = new Set([
+  "audio/mpeg", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/wav",
+  "audio/x-wav", "audio/webm", "audio/ogg", "audio/flac", "audio/aac", "audio/3gpp",
+]);
+const AUDIO_TYPES_BY_EXTENSION: Record<string, string> = {
+  mp3: "audio/mpeg", mp4: "audio/mp4", m4a: "audio/m4a", wav: "audio/wav",
+  webm: "audio/webm", ogg: "audio/ogg", flac: "audio/flac", aac: "audio/aac",
+  "3gp": "audio/3gpp",
+};
+
+function resolveAudioContentType(file: File): string | null {
+  const reportedType = file.type.trim().toLowerCase();
+  if (ALLOWED_AUDIO_TYPES.has(reportedType)) return reportedType;
+  const extension = file.name.split(".").pop()?.toLowerCase() || "";
+  return AUDIO_TYPES_BY_EXTENSION[extension] || null;
+}
+
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState("");
@@ -57,6 +75,15 @@ export default function Home() {
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !supabase || !file) return;
+    if (file.size > MAX_AUDIO_BYTES) {
+      setError("This Supabase Free workspace accepts audio files up to 50 MiB. Choose a smaller file.");
+      return;
+    }
+    const contentType = resolveAudioContentType(file);
+    if (!contentType) {
+      setError("This audio format is not supported. Use MP3, MP4/M4A, WAV, WebM, OGG, FLAC, AAC or 3GP.");
+      return;
+    }
     const bucket = process.env.NEXT_PUBLIC_AUDIO_BUCKET;
     if (!bucket) { setError("Set NEXT_PUBLIC_AUDIO_BUCKET to the private audio bucket configured in the backend."); return; }
     setBusy(true); setError(""); setJob(null); setMeeting(null); setNotes(null);
@@ -65,13 +92,13 @@ export default function Home() {
         "/api/v1/transcriptions/upload", token,
         { method: "POST", body: JSON.stringify({
           filename: file.name,
-          content_type: file.type || "application/octet-stream",
+          content_type: contentType,
           source: "web_upload",
           language: language || null,
         }) },
       );
       const { error: storageError } = await supabase.storage.from(bucket)
-        .uploadToSignedUrl(upload.object_path, upload.upload_token, file, { contentType: file.type || "application/octet-stream" });
+        .uploadToSignedUrl(upload.object_path, upload.upload_token, file, { contentType });
       if (storageError) throw storageError;
       const completed = await apiRequest<TranscriptionJob>(
         `/api/v1/transcriptions/${encodeURIComponent(upload.job.job_id)}/complete-upload`, token,
@@ -161,7 +188,7 @@ export default function Home() {
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <div className="content-grid">
           <section className="panel upload-panel"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Upload audio for private server-side processing.</p></div></div><span className="step-label">01 / AUDIO</span></div>
-            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/*,.mp3,.wav,.m4a,.mp4,.webm,.ogg,.flac" onChange={e => setFile(e.target.files?.[0] || null)} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB · Ready to upload` : "MP3, WAV, M4A and other supported formats"}</span></label>
+            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/*,.mp3,.wav,.m4a,.mp4,.webm,.ogg,.flac" onChange={e => setFile(e.target.files?.[0] || null)} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "MP3, WAV, M4A and other supported formats · 50 MiB maximum"}</span></label>
               <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div>
               <button className="primary" disabled={!file || busy || !apiConfigured}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
             </form>
