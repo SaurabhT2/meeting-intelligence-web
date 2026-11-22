@@ -260,7 +260,7 @@ export default function Home() {
       } catch (e) { if (active) setError(e instanceof Error ? e.message : "Unable to refresh job."); }
     }, 4000);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, job]);
+  }, [token, job, loadRecordings]);
 
   const generateNotes = async () => {
     if (!token || !meeting) return;
