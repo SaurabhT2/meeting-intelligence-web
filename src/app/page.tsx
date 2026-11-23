@@ -8,6 +8,9 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes };
 
+const GOOGLE_AUTH_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
+const EMAIL_OTP_ENABLED = process.env.NEXT_PUBLIC_EMAIL_OTP_ENABLED === "true";
+
 type RecordingEntry = {
   id: string;
   filename: string;
@@ -43,6 +46,8 @@ export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
   const [email, setEmail] = useState("");
   const [authMessage, setAuthMessage] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [language, setLanguage] = useState("");
@@ -63,6 +68,26 @@ export default function Home() {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => data.subscription.unsubscribe();
+  }, []);
+
+  // The Supabase email can contain both a six-digit OTP and a token-hash sign-in link.
+  useEffect(() => {
+    if (!supabase) return;
+    const url = new URL(window.location.href);
+    const tokenHash = url.searchParams.get("token_hash");
+    const tokenType = url.searchParams.get("type");
+    if (!tokenHash || tokenType !== "email") return;
+
+    url.searchParams.delete("token_hash");
+    url.searchParams.delete("type");
+    window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+    setBusy(true);
+    supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" })
+      .then(({ error: verificationError }) => {
+        if (verificationError) setError(verificationError.message);
+        else setAuthMessage("Your email sign-in link has been confirmed.");
+      })
+      .finally(() => setBusy(false));
   }, []);
 
   const token = session?.access_token;
@@ -176,12 +201,63 @@ export default function Home() {
     if (!supabase) return;
     setBusy(true); setError(""); setAuthMessage("");
     const { error: authError } = await supabase.auth.signInWithOtp({
-      email,
+      email: email.trim(),
       options: { emailRedirectTo: window.location.origin },
     });
     setBusy(false);
     if (authError) setError(authError.message);
     else setAuthMessage("Check your inbox for a secure sign-in link.");
+  };
+
+  const sendEmailCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!supabase || !email.trim()) return;
+    setBusy(true); setError(""); setAuthMessage(""); setVerificationCode("");
+    const { error: authError } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: true },
+    });
+    setBusy(false);
+    if (authError) setError(authError.message);
+    else {
+      setOtpSent(true);
+      setAuthMessage("We sent a six-digit code and a secure sign-in link to your email.");
+    }
+  };
+
+  const verifyEmailCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!supabase || !email.trim()) return;
+    const code = verificationCode.replace(/\\D/g, "").slice(0, 6);
+    if (code.length !== 6) {
+      setError("Enter the six-digit code from your email.");
+      return;
+    }
+    setBusy(true); setError(""); setAuthMessage("");
+    const { error: authError } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: code,
+      type: "email",
+    });
+    setBusy(false);
+    if (authError) setError(authError.message);
+    else setAuthMessage("Email verified. Signing you in…");
+  };
+
+  const signInWithGoogle = async () => {
+    if (!supabase) return;
+    setBusy(true); setError(""); setAuthMessage("");
+    const { error: authError } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin,
+        queryParams: { prompt: "select_account" },
+      },
+    });
+    if (authError) {
+      setBusy(false);
+      setError(authError.message);
+    }
   };
 
   const loadMeeting = useCallback(async (id: string) => {
@@ -376,11 +452,47 @@ export default function Home() {
         <h1>Every conversation,<br /><span>made useful.</span></h1>
         <p className="muted auth-copy">Transcribe, understand and follow through — with your own meeting intelligence workspace.</p>
         {!isSupabaseConfigured ? <div className="notice"><CircleAlert size={17} /> Add your Supabase URL and anon key to the web environment to enable sign-in.</div> : (
-          <form onSubmit={sendMagicLink} className="auth-form">
-            <label htmlFor="email">Work email</label>
-            <input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@company.com" />
-            <button className="primary full" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : "Email me a sign-in link"} <ChevronRight size={17} /></button>
+          {GOOGLE_AUTH_ENABLED && (
+            <>
+              <button type="button" className="secondary full google-button" onClick={() => void signInWithGoogle()} disabled={busy}>
+                <span className="google-mark" aria-hidden="true">G</span>
+                Continue with Google
+              </button>
+              <div className="auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>
+            </>
+          )}
+          <form onSubmit={EMAIL_OTP_ENABLED ? sendEmailCode : sendMagicLink} className="auth-form">
+            <label htmlFor="email">Email address</label>
+            <input id="email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@company.com" />
+            <button className="primary full" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17} /> : EMAIL_OTP_ENABLED ? "Email me a verification code" : "Email me a sign-in link"} <ChevronRight size={17} /></button>
           </form>
+          {EMAIL_OTP_ENABLED && otpSent && (
+            <form onSubmit={verifyEmailCode} className="otp-form">
+              <label htmlFor="verification-code">Six-digit email code</label>
+              <input
+                id="verification-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                value={verificationCode}
+                onChange={e => setVerificationCode(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+                placeholder="123456"
+              />
+              <button className="primary full" disabled={busy || verificationCode.length !== 6}>
+                {busy ? <LoaderCircle className="spin" size={17} /> : "Verify and sign in"}
+                <ChevronRight size={17} />
+              </button>
+              <button type="button" className="auth-text-button" onClick={() => { setOtpSent(false); setVerificationCode(""); setAuthMessage(""); }}>
+                Use a different email
+              </button>
+              <p className="auth-hint">The same email also includes a secure sign-in link if you prefer one tap.</p>
+            </form>
+          )}
+          {authMessage && <p className="success-text">{authMessage}</p>}
+          {error && <p className="error-text">{error}</p>}
         )}
         {authMessage && <p className="success-text">{authMessage}</p>}
         {error && <p className="error-text">{error}</p>}

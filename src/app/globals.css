@@ -104,3 +104,15 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
   .recording-title{align-items:flex-start;flex-direction:column;gap:4px}
   .refresh-button{height:32px;padding:0 9px}
 }
+
+
+/* Multi-provider passwordless sign-in */
+.google-button{margin-top:4px;background:#fff;border-color:#dfe5ed;color:#334155}
+.google-button:hover{background:#f8fafc}
+.google-mark{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;font:800 16px Arial,sans-serif;color:#4285f4;background:conic-gradient(from -35deg,#4285f4 0 26%,#34a853 26% 48%,#fbbc05 48% 69%,#ea4335 69% 84%,#4285f4 84% 100%);-webkit-background-clip:text;background-clip:text}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:19px 0;color:#98a2b1;font-size:9px;font-weight:700;letter-spacing:.12em}
+.auth-divider:before,.auth-divider:after{content:"";height:1px;background:var(--line);flex:1}
+.otp-form{display:grid;gap:10px;margin-top:15px}
+.otp-form input{text-align:center;letter-spacing:.35em;font-size:20px;font-weight:700}
+.auth-text-button{border:0;background:transparent;color:#315fc9;font-size:11px;font-weight:700;padding:5px;justify-self:center}
+.auth-hint{margin:0;color:#8995a5;font-size:10px;line-height:1.5;text-align:center}
