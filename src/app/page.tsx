@@ -72,7 +72,8 @@ export default function Home() {
 
   // The Supabase email can contain both a six-digit OTP and a token-hash sign-in link.
   useEffect(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     const url = new URL(window.location.href);
     const tokenHash = url.searchParams.get("token_hash");
     const tokenType = url.searchParams.get("type");
@@ -87,7 +88,7 @@ export default function Home() {
       if (!active) return;
       setBusy(true);
       try {
-        const { error: verificationError } = await supabase.auth.verifyOtp({
+        const { error: verificationError } = await client.auth.verifyOtp({
           token_hash: tokenHash,
           type: "email",
         });
