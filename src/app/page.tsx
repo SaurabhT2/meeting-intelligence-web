@@ -26,12 +26,10 @@ type RecordingEntry = {
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 const ALLOWED_AUDIO_TYPES = new Set([
   "audio/mpeg", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/wav",
-  "audio/x-wav", "audio/webm", "audio/ogg", "audio/flac", "audio/aac", "audio/3gpp",
+  "audio/x-wav", "video/mp4",
 ]);
 const AUDIO_TYPES_BY_EXTENSION: Record<string, string> = {
   mp3: "audio/mpeg", mp4: "audio/mp4", m4a: "audio/m4a", wav: "audio/wav",
-  webm: "audio/webm", ogg: "audio/ogg", flac: "audio/flac", aac: "audio/aac",
-  "3gp": "audio/3gpp",
 };
 
 function resolveAudioContentType(file: File): string | null {
@@ -226,7 +224,7 @@ export default function Home() {
     }
     const contentType = resolveAudioContentType(file);
     if (!contentType) {
-      setError("This audio format is not supported. Use MP3, MP4/M4A, WAV, WebM, OGG, FLAC, AAC or 3GP.");
+      setError("This audio format is not supported by the current worker. Use MP3, WAV, M4A or MP4.");
       return;
     }
     const bucket = process.env.NEXT_PUBLIC_AUDIO_BUCKET;
@@ -392,7 +390,7 @@ export default function Home() {
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <div className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Upload audio for private server-side processing.</p></div></div><span className="step-label">01 / AUDIO</span></div>
-            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/*,.mp3,.wav,.m4a,.mp4,.webm,.ogg,.flac" onChange={e => setFile(e.target.files?.[0] || null)} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "MP3, WAV, M4A and other supported formats · 50 MiB maximum"}</span></label>
+            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" onChange={e => setFile(e.target.files?.[0] || null)} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
               <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div>
               <button className="primary" disabled={!file || busy || !apiConfigured}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
             </form>
@@ -467,7 +465,7 @@ export default function Home() {
           )}
         </section>
         {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div><div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your local PC agent is processing this request. You can continue using Android or web.</p></div>}</section>}
-        {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>AI-generated meeting intelligence</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p><div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.task}{item.owner ? ` — ${item.owner}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div></section>}
+        {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>AI-generated meeting intelligence</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p><div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div></section>}
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
