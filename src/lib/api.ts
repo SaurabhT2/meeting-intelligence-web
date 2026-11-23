@@ -20,7 +20,7 @@ export type MeetingNotes = {
   executive_summary: string;
   key_points: Array<{ text: string; start_seconds?: number | null }>;
   decisions: Array<{ text: string; rationale?: string | null; start_seconds?: number | null }>;
-  action_items: Array<{ task: string; owner?: string | null; due_date?: string | null; status: string }>;
+  action_items: Array<{ text: string; owner?: string | null; due_date?: string | null; status: string; start_seconds?: number | null }>;
   open_questions: Array<{ text: string; start_seconds?: number | null }>;
   participants: string[];
 };
