@@ -228,7 +228,7 @@ export default function Home() {
   const verifyEmailCode = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!supabase || !email.trim()) return;
-    const code = verificationCode.replace(/\\D/g, "").slice(0, 6);
+    const code = verificationCode.replace(/[^0-9]/g, "").slice(0, 6);
     if (code.length !== 6) {
       setError("Enter the six-digit code from your email.");
       return;
@@ -478,7 +478,7 @@ export default function Home() {
                 maxLength={6}
                 required
                 value={verificationCode}
-                onChange={e => setVerificationCode(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+                onChange={e => setVerificationCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
                 placeholder="123456"
               />
               <button className="primary full" disabled={busy || verificationCode.length !== 6}>
