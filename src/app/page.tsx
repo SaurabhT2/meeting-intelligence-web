@@ -81,11 +81,30 @@ export default function Home() {
     url.searchParams.delete("token_hash");
     url.searchParams.delete("type");
     window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
-    supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" })
-      .then(({ error: verificationError }) => {
+
+    let active = true;
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      setBusy(true);
+      try {
+        const { error: verificationError } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: "email",
+        });
+        if (!active) return;
         if (verificationError) setError(verificationError.message);
         else setAuthMessage("Your email sign-in link has been confirmed.");
-      });
+      } catch (verificationError) {
+        if (active) {
+          setError(verificationError instanceof Error
+            ? verificationError.message
+            : "Email sign-in link verification failed.");
+        }
+      } finally {
+        if (active) setBusy(false);
+      }
+    });
+    return () => { active = false; };
   }, []);
 
   const token = session?.access_token;
@@ -104,7 +123,7 @@ export default function Home() {
           .limit(100),
         supabase.from("meetings")
           .select("id,owner_id,title,source,created_at")
-          .eq("owner_id", session.user.id)
+          .eq("owner_id", sessionId)
           .order("created_at", { ascending: false })
           .limit(100),
       ]);
