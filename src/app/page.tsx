@@ -81,13 +81,11 @@ export default function Home() {
     url.searchParams.delete("token_hash");
     url.searchParams.delete("type");
     window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
-    setBusy(true);
     supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" })
       .then(({ error: verificationError }) => {
         if (verificationError) setError(verificationError.message);
         else setAuthMessage("Your email sign-in link has been confirmed.");
-      })
-      .finally(() => setBusy(false));
+      });
   }, []);
 
   const token = session?.access_token;
