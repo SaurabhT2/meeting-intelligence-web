@@ -215,6 +215,24 @@ export default function Home() {
     }, 180);
   };
 
+  const cancelTranscription = async (jobId: string) => {
+    if (!token) return;
+    setBusy(true); setError("");
+    try {
+      const updated = await apiRequest<TranscriptionJob>(
+        `/api/v1/transcriptions/${encodeURIComponent(jobId)}/cancel`,
+        token,
+        { method: "POST" },
+      );
+      setJob(updated);
+      await loadRecordings();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to cancel transcription.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !supabase || !file) return;
@@ -394,7 +412,7 @@ export default function Home() {
               <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div>
               <button className="primary" disabled={!file || busy || !apiConfigured}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
             </form>
-            {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}</div>}
+            {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
           </section>
           <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
             <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
@@ -456,7 +474,7 @@ export default function Home() {
                     </div>
                     <div className="recording-actions">
                       {canOpen && recording.meeting_id && <><button className="secondary compact" onClick={() => void viewTranscript(recording.meeting_id as string)}><FileText size={14} /> View transcript <ChevronRight size={14} /></button><button className="secondary compact" onClick={() => void openMeetingNotes(recording.meeting_id as string)}><Sparkles size={14} /> Meeting notes <ChevronRight size={14} /></button></>}
-                      {!canOpen && (recording.status === "queued" || recording.status === "processing") && <span className="recording-wait"><LoaderCircle size={14} className="spin" /> In progress</span>}
+                      {!canOpen && (recording.status === "queued" || recording.status === "processing") && <span className="recording-wait"><LoaderCircle size={14} className="spin" /> In progress</span>}{recording.kind === "job" && (recording.status === "upload_pending" || recording.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(recording.id)} disabled={busy}>Cancel</button>}
                     </div>
                   </article>
                 );
