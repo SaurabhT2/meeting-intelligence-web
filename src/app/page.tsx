@@ -452,7 +452,8 @@ export default function Home() {
         <h1>Every conversation,<br /><span>made useful.</span></h1>
         <p className="muted auth-copy">Transcribe, understand and follow through — with your own meeting intelligence workspace.</p>
         {!isSupabaseConfigured ? <div className="notice"><CircleAlert size={17} /> Add your Supabase URL and anon key to the web environment to enable sign-in.</div> : (
-          {GOOGLE_AUTH_ENABLED && (
+          <>
+            {GOOGLE_AUTH_ENABLED && (
             <>
               <button type="button" className="secondary full google-button" onClick={() => void signInWithGoogle()} disabled={busy}>
                 <span className="google-mark" aria-hidden="true">G</span>
@@ -491,8 +492,7 @@ export default function Home() {
               <p className="auth-hint">The same email also includes a secure sign-in link if you prefer one tap.</p>
             </form>
           )}
-          {authMessage && <p className="success-text">{authMessage}</p>}
-          {error && <p className="error-text">{error}</p>}
+          </>
         )}
         {authMessage && <p className="success-text">{authMessage}</p>}
         {error && <p className="error-text">{error}</p>}
