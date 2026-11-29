@@ -82,7 +82,7 @@ export default function LocationsPage() {
 
   useEffect(() => {
     if (!session) return;
-    void request<LocationEntity[]>(
+    void request<MemoryEntity[]>(
       "/api/v1/memory/entities?entity_type=" + associationType + "&limit=200",
     )
       .then(setEntities)
