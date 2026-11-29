@@ -1,0 +1,231 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, BrainCircuit, Check, CircleAlert, Clock3, LoaderCircle, Network, Plus, RefreshCw, Scale, ShieldCheck, X } from "lucide-react";
+import type { Session } from "@supabase/supabase-js";
+import Link from "next/link";
+import { apiConfigured, apiRequest } from "@/lib/api";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import styles from "./memory.module.css";
+
+type Entity = {
+  id: string; owner_id: string; entity_type: "person" | "account" | "project" | "topic";
+  canonical_name: string; lifecycle_state: "active" | "archived"; attributes: Record<string, unknown>;
+  created_at: string; updated_at: string;
+};
+type Observation = {
+  id: string; entity_id: string | null; source_meeting_id: string; source_transcript_id: string | null;
+  observation_type: string; content: string; evidence_start_seconds: number | null;
+  confidence: number | null; extraction_model: string | null; review_state: "suggested" | "confirmed" | "corrected" | "rejected";
+  created_at: string;
+};
+type Decision = {
+  id: string; title: string; decision_text: string;
+  status: "proposed" | "accepted" | "rejected" | "superseded" | "reversed" | "implemented";
+  current_revision: number; entity_id: string | null; source_meeting_id: string | null;
+  source_transcript_id: string | null; evidence_start_seconds: number | null; created_at: string; updated_at: string;
+};
+type TimelineEntry = {
+  id: string; meeting_id: string; occurred_at: string | null; summary: string; created_at: string;
+};
+type Relationship = {
+  id: string; source_entity_id: string; target_entity_id: string; relationship_type: string; provenance: string;
+};
+type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : "The request could not be completed.";
+}
+function dateLabel(value: string | null) {
+  return value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Date unavailable";
+}
+function secondsLabel(value: number | null) {
+  return value === null ? "Timestamp unavailable" : `Evidence at ${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
+}
+
+export default function ExecutiveMemoryPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [tab, setTab] = useState<Tab>("overview");
+  const [entities, setEntities] = useState<Entity[]>([]);
+  const [observations, setObservations] = useState<Observation[]>([]);
+  const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
+  const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [entityName, setEntityName] = useState("");
+  const [entityType, setEntityType] = useState<Entity["entity_type"]>("person");
+  const [relationshipSource, setRelationshipSource] = useState("");
+  const [relationshipTarget, setRelationshipTarget] = useState("");
+  const [relationshipType, setRelationshipType] = useState("works_with");
+  const [observationEntity, setObservationEntity] = useState<Record<string, string>>({});
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!supabase) { setAuthReady(true); return; }
+    void supabase.auth.getSession().then(({ data }) => setSession(data.session)).finally(() => setAuthReady(true));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const token = session?.access_token;
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError("");
+    try {
+      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows] = await Promise.all([
+        apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
+        apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
+        apiRequest<Decision[]>("/api/v1/memory/decisions?limit=200", token),
+        apiRequest<TimelineEntry[]>("/api/v1/memory/timeline?limit=200", token),
+        apiRequest<Relationship[]>("/api/v1/memory/relationships?limit=200", token),
+      ]);
+      setEntities(entityRows);
+      setObservations(observationRows);
+      setDecisions(decisionRows);
+      setTimeline(timelineRows);
+      setRelationships(relationshipRows);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => { if (token) void load(); }, [token, load]);
+
+  const activeEntities = useMemo(() => entities.filter((entity) => entity.lifecycle_state === "active"), [entities]);
+  const pendingDecisions = decisions.filter((decision) => decision.status === "proposed");
+  const acceptedDecisions = decisions.filter((decision) => decision.status === "accepted");
+  const entityNameById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.canonical_name])), [entities]);
+
+  const createEntity = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !entityName.trim()) return;
+    setBusyId("entity-create"); setError(""); setNotice("");
+    try {
+      await apiRequest<Entity>("/api/v1/memory/entities", token, {
+        method: "POST", body: JSON.stringify({ entity_type: entityType, canonical_name: entityName.trim() }),
+      });
+      setEntityName(""); setNotice("Memory entity created."); await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const createRelationship = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !relationshipSource || !relationshipTarget || relationshipSource === relationshipTarget) return;
+    setBusyId("relationship-create"); setError(""); setNotice("");
+    try {
+      await apiRequest<Relationship>("/api/v1/memory/relationships", token, {
+        method: "POST",
+        body: JSON.stringify({ source_entity_id: relationshipSource, target_entity_id: relationshipTarget, relationship_type: relationshipType, provenance: "user" }),
+      });
+      setNotice("Relationship added."); await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const reviewObservation = async (item: Observation, review_state: "confirmed" | "rejected") => {
+    if (!token) return;
+    setBusyId(item.id); setError(""); setNotice("");
+    try {
+      await apiRequest<Observation>(`/api/v1/memory/observations/${item.id}/review`, token, {
+        method: "PATCH",
+        body: JSON.stringify({
+          review_state,
+          ...(review_state === "confirmed" && observationEntity[item.id] ? { entity_id: observationEntity[item.id] } : {}),
+        }),
+      });
+      setNotice(review_state === "confirmed" ? "Observation confirmed." : "Observation rejected.");
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const updateDecision = async (item: Decision, status: "accepted" | "rejected" | "implemented" | "reversed") => {
+    if (!token) return;
+    setBusyId(item.id); setError(""); setNotice("");
+    try {
+      await apiRequest<Decision>(`/api/v1/memory/decisions/${item.id}/revisions`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          expected_revision: item.current_revision,
+          status,
+          change_note: decisionNotes[item.id]?.trim() || `Status changed to ${status} by user review.`,
+        }),
+      });
+      setDecisionNotes((current) => ({ ...current, [item.id]: "" }));
+      setNotice(`Decision updated: ${status}.`); await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  if (!authReady) return <main className={styles.center}><LoaderCircle className={styles.spin} /> Checking your session…</main>;
+  if (!session) return <main className={styles.center}><section className={styles.authCard}><ShieldCheck size={28} /><h1>Sign in to view Executive Memory</h1><p>Your memory is private and tied to your Meeting Workspace account.</p>{!isSupabaseConfigured && <p className={styles.authWarning}>Supabase authentication is not configured in this environment.</p>}<Link href="/" className={styles.primaryLink}>Go to sign in</Link></section></main>;
+
+  return <main className={styles.page}>
+    <header className={styles.header}>
+      <div><Link href="/" className={styles.back}><ArrowLeft size={15} /> Workspace</Link><p className={styles.eyebrow}>PHASE 4 · PERSONAL INTELLIGENCE</p><h1>Executive Memory</h1><p className={styles.subtitle}>Evidence-backed context that connects people, projects, decisions and meetings.</p></div>
+      <button className={styles.refresh} onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? styles.spin : ""} /> Refresh</button>
+    </header>
+    {!apiConfigured && <div className={styles.alert}>Backend API is not configured. Set NEXT_PUBLIC_API_BASE_URL to connect Executive Memory.</div>}
+    {error && <div className={styles.error}><CircleAlert size={16} />{error}<button onClick={() => setError("")} aria-label="Dismiss error"><X size={15} /></button></div>}
+    {notice && <div className={styles.notice}><Check size={16} />{notice}<button onClick={() => setNotice("")} aria-label="Dismiss notice"><X size={15} /></button></div>}
+    <section className={styles.summary}>
+      <div><span>Memory entities</span><strong>{activeEntities.length}</strong></div>
+      <div><span>Observations to review</span><strong>{observations.length}</strong></div>
+      <div><span>Proposed decisions</span><strong>{pendingDecisions.length}</strong></div>
+      <div><span>Meetings in timeline</span><strong>{timeline.length}</strong></div>
+    </section>
+    <nav className={styles.tabs} aria-label="Executive Memory sections">
+      {([
+        ["overview", "Overview"], ["decisions", "Decision ledger"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
+      ] as [Tab, string][]).map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? styles.selected : ""}>{label}</button>)}
+    </nav>
+    {loading && entities.length === 0 && <div className={styles.empty}><LoaderCircle className={styles.spin} /> Loading Executive Memory…</div>}
+    {tab === "overview" && <div className={styles.grid}>
+      <section className={styles.panel}><div className={styles.panelHead}><BrainCircuit size={18} /><h2>Memory review queue</h2></div><p className={styles.muted}>Extracted facts remain suggestions until you confirm or reject them.</p><strong className={styles.bigNumber}>{observations.length}</strong><button className={styles.linkButton} onClick={() => setTab("observations")}>Review observations →</button></section>
+      <section className={styles.panel}><div className={styles.panelHead}><Scale size={18} /><h2>Decision ledger</h2></div><p className={styles.muted}>Proposed decisions are retained with their source meeting and evidence timestamp.</p><strong className={styles.bigNumber}>{pendingDecisions.length}</strong><button className={styles.linkButton} onClick={() => setTab("decisions")}>Review decisions →</button></section>
+      <section className={styles.panel}><div className={styles.panelHead}><Network size={18} /><h2>Entity graph</h2></div><p className={styles.muted}>Build a personal map of people, accounts, projects and topics.</p><strong className={styles.bigNumber}>{activeEntities.length} <small>entities · {relationships.length} links</small></strong><button className={styles.linkButton} onClick={() => setTab("entities")}>Manage entities →</button></section>
+      <section className={styles.panel}><div className={styles.panelHead}><Clock3 size={18} /><h2>Interaction timeline</h2></div><p className={styles.muted}>Recent meetings are retained as evidence-backed interaction summaries.</p><strong className={styles.bigNumber}>{timeline.length}</strong><button className={styles.linkButton} onClick={() => setTab("timeline")}>Open timeline →</button></section>
+    </div>}
+    {tab === "decisions" && <section className={styles.section}>
+      <div className={styles.sectionHead}><div><h2>Decision ledger</h2><p>Review proposed decisions and preserve every change as a new revision.</p></div><span>{decisions.length} decisions</span></div>
+      {decisions.length === 0 ? <div className={styles.empty}>No decisions have been extracted yet. Generate meeting notes to populate this ledger.</div> : <div className={styles.list}>{decisions.map((item) => <article className={styles.card} key={item.id}>
+        <div className={styles.cardTop}><span className={styles.pill}>{item.status}</span><span className={styles.revision}>Revision {item.current_revision}</span></div>
+        <h3>{item.title}</h3><p>{item.decision_text}</p>
+        <div className={styles.evidence}>Meeting <code>{item.source_meeting_id || "Not linked"}</code> · {secondsLabel(item.evidence_start_seconds)} · {dateLabel(item.updated_at)}</div>
+        {item.entity_id && <div className={styles.evidence}>Context: {entityNameById.get(item.entity_id) || "Linked entity"}</div>}
+        {item.status === "proposed" && <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Optional review note" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "accepted")}>Accept</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void updateDecision(item, "rejected")}>Reject</button></div>}
+        {item.status === "accepted" && <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Implementation note" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "implemented")}>Mark implemented</button><button className={styles.secondary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "reversed")}>Reverse</button></div>}
+      </article>)}</div>}
+      <p className={styles.muted}>Decision revisions are append-only. A stale update is rejected instead of silently overwriting a newer revision.</p>
+    </section>}
+    {tab === "observations" && <section className={styles.section}>
+      <div className={styles.sectionHead}><div><h2>Memory review</h2><p>Confirm extracted observations and optionally attach them to a known person, account or project.</p></div><span>{observations.length} awaiting review</span></div>
+      {observations.length === 0 ? <div className={styles.empty}>No observations need review. New meeting notes will appear here.</div> : <div className={styles.list}>{observations.map((item) => <article className={styles.card} key={item.id}>
+        <div className={styles.cardTop}><span className={styles.pill}>{item.observation_type.replaceAll("_", " ")}</span><span className={styles.revision}>{dateLabel(item.created_at)}</span></div>
+        <h3>{item.content}</h3><div className={styles.evidence}>Meeting <code>{item.source_meeting_id}</code> · {secondsLabel(item.evidence_start_seconds)} · {item.extraction_model || "Model unavailable"}</div>
+        <div className={styles.reviewActions}><select value={observationEntity[item.id] || ""} onChange={(e) => setObservationEntity((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">No entity link</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.entity_type}: {entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "confirmed")}>Confirm</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "rejected")}>Reject</button></div>
+      </article>)}</div>}
+    </section>}
+    {tab === "entities" && <section className={styles.section}>
+      <div className={styles.sectionHead}><div><h2>People, accounts & projects</h2><p>Entities are user-controlled. The system does not automatically merge names or invent relationships.</p></div><span>{entities.length} entities</span></div>
+      <form className={styles.form} onSubmit={createEntity}><select value={entityType} onChange={(e) => setEntityType(e.target.value as Entity["entity_type"])}><option value="person">Person</option><option value="account">Account</option><option value="project">Project</option><option value="topic">Topic</option></select><input value={entityName} onChange={(e) => setEntityName(e.target.value)} placeholder="Canonical name" maxLength={240} required /><button className={styles.primary} disabled={busyId === "entity-create" || !entityName.trim()}><Plus size={15} /> Add entity</button></form>
+      {entities.length === 0 ? <div className={styles.empty}>No entities created yet. Add people, accounts, projects or topics to begin building your memory graph.</div> : <div className={styles.entityGrid}>{entities.map((entity) => <article className={styles.entityCard} key={entity.id}><span className={styles.pill}>{entity.entity_type}</span><h3>{entity.canonical_name}</h3><small>{entity.lifecycle_state}</small></article>)}</div>}
+      <div className={styles.relationship}><h3>Connect two entities</h3><form className={styles.form} onSubmit={createRelationship}><select value={relationshipSource} onChange={(e) => setRelationshipSource(e.target.value)} required><option value="">From entity</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}</select><input value={relationshipType} onChange={(e) => setRelationshipType(e.target.value)} placeholder="Relationship type" maxLength={100} required /><select value={relationshipTarget} onChange={(e) => setRelationshipTarget(e.target.value)} required><option value="">To entity</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === "relationship-create" || !relationshipSource || !relationshipTarget || relationshipSource === relationshipTarget}><Plus size={15} /> Add link</button></form></div>
+      {relationships.length > 0 && <div className={styles.list}>{relationships.map((rel) => <div className={styles.relationshipRow} key={rel.id}><strong>{entityNameById.get(rel.source_entity_id) || "Entity"}</strong><span>— {rel.relationship_type.replaceAll("_", " ")} →</span><strong>{entityNameById.get(rel.target_entity_id) || "Entity"}</strong><small>{rel.provenance}</small></div>)}</div>}
+    </section>}
+    {tab === "timeline" && <section className={styles.section}>
+      <div className={styles.sectionHead}><div><h2>Interaction timeline</h2><p>Chronological meeting summaries, with source meeting identifiers for traceability.</p></div><span>{timeline.length} entries</span></div>
+      {timeline.length === 0 ? <div className={styles.empty}>No meetings have been added to Executive Memory yet.</div> : <div className={styles.list}>{timeline.map((item) => <article className={styles.card} key={item.id}><div className={styles.cardTop}><span className={styles.pill}>Meeting interaction</span><span className={styles.revision}>{dateLabel(item.occurred_at || item.created_at)}</span></div><p>{item.summary}</p><div className={styles.evidence}>Meeting <code>{item.meeting_id}</code></div></article>)}</div>}
+    </section>}
+    <footer className={styles.footer}><ShieldCheck size={15} /> Owner-private memory · Evidence retained · User review required</footer>
+  </main>;
+}
