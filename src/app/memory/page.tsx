@@ -48,6 +48,16 @@ type SearchResults = {
   decisions: Decision[];
   timeline: TimelineEntry[];
 };
+type MeetingPrep = {
+  generated_at: string;
+  entity: Entity;
+  aliases: MemoryAlias[];
+  observations: Observation[];
+  decisions: Decision[];
+  relationships: Relationship[];
+  recent_interactions: TimelineEntry[];
+  open_commitments: Array<{ id: string; text: string; assignee: string | null; due_date: string | null }>;
+};
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : "The request could not be completed.";
@@ -72,6 +82,7 @@ export default function ExecutiveMemoryPage() {
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
+  const [prepContext, setPrepContext] = useState<MeetingPrep | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
@@ -148,6 +159,19 @@ export default function ExecutiveMemoryPage() {
         method: "POST", body: JSON.stringify({ entity_type: entityType, canonical_name: entityName.trim() }),
       });
       setEntityName(""); setNotice("Memory entity created."); await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const prepareForEntity = async (entity: Entity) => {
+    if (!token) return;
+    setBusyId(`prep-${entity.id}`); setError(""); setNotice("");
+    try {
+      const context = await apiRequest<MeetingPrep>(
+        `/api/v1/memory/meeting-prep?entity_id=${entity.id}`,
+        token,
+      );
+      setPrepContext(context);
     } catch (e) { setError(message(e)); }
     finally { setBusyId(null); }
   };
@@ -387,7 +411,15 @@ export default function ExecutiveMemoryPage() {
     {tab === "entities" && <section className={styles.section}>
       <div className={styles.sectionHead}><div><h2>People, accounts & projects</h2><p>Entities are user-controlled. The system does not automatically merge names or invent relationships.</p></div><span>{entities.length} entities</span></div>
       <form className={styles.form} onSubmit={createEntity}><select value={entityType} onChange={(e) => setEntityType(e.target.value as Entity["entity_type"])}><option value="person">Person</option><option value="account">Account</option><option value="project">Project</option><option value="topic">Topic</option></select><input value={entityName} onChange={(e) => setEntityName(e.target.value)} placeholder="Canonical name" maxLength={240} required /><button className={styles.primary} disabled={busyId === "entity-create" || !entityName.trim()}><Plus size={15} /> Add entity</button></form>
-      {entities.length === 0 ? <div className={styles.empty}>No entities created yet. Add people, accounts, projects or topics to begin building your memory graph.</div> : <div className={styles.entityGrid}>{entities.map((entity) => <article className={styles.entityCard} key={entity.id}><span className={styles.pill}>{entity.entity_type}</span><h3>{entity.canonical_name}</h3><small>{entity.lifecycle_state}</small>{aliases.filter((alias) => alias.entity_id === entity.id).map((alias) => <small key={alias.id}>Alias: {alias.alias}</small>)}<div className={styles.aliasForm}><input value={aliasInputs[entity.id] || ""} onChange={(e) => setAliasInputs((current) => ({ ...current, [entity.id]: e.target.value }))} placeholder="Add a known alias" maxLength={240} /><button className={styles.secondary} disabled={busyId === entity.id || !(aliasInputs[entity.id] || "").trim()} onClick={() => void createAlias(entity)}>Add alias</button></div></article>)}</div>}
+      {entities.length === 0 ? <div className={styles.empty}>No entities created yet. Add people, accounts, projects or topics to begin building your memory graph.</div> : <div className={styles.entityGrid}>{entities.map((entity) => <article className={styles.entityCard} key={entity.id}><span className={styles.pill}>{entity.entity_type}</span><h3>{entity.canonical_name}</h3><small>{entity.lifecycle_state}</small>{aliases.filter((alias) => alias.entity_id === entity.id).map((alias) => <small key={alias.id}>Alias: {alias.alias}</small>)}<div className={styles.aliasForm}><input value={aliasInputs[entity.id] || ""} onChange={(e) => setAliasInputs((current) => ({ ...current, [entity.id]: e.target.value }))} placeholder="Add a known alias" maxLength={240} /><button className={styles.secondary} disabled={busyId === entity.id || !(aliasInputs[entity.id] || "").trim()} onClick={() => void createAlias(entity)}>Add alias</button></div><button className={styles.linkButton} disabled={busyId === `prep-${entity.id}`} onClick={() => void prepareForEntity(entity)}>Prepare meeting briefing →</button></article>)}</div>}
+      {prepContext && <section className={styles.panel}>
+        <div className={styles.panelHead}><Clock3 size={18} /><h2>Meeting preparation: {prepContext.entity.canonical_name}</h2><button className={styles.linkButton} onClick={() => setPrepContext(null)}>Close</button></div>
+        <p className={styles.muted}>Context assembled from confirmed observations, active decisions, linked interactions and open commitments. Generated {dateLabel(prepContext.generated_at)}.</p>
+        <div className={styles.briefingMetrics}><span><strong>{prepContext.decisions.length}</strong> decisions</span><span><strong>{prepContext.open_commitments.length}</strong> open commitments</span><span><strong>{prepContext.recent_interactions.length}</strong> meetings</span></div>
+        {prepContext.decisions.map((decision) => <div className={styles.briefingItem} key={decision.id}><span className={styles.pill}>Decision · {decision.status}</span><strong>{decision.title}</strong><small>{decision.decision_text} · Meeting {decision.source_meeting_id || "not linked"} · {secondsLabel(decision.evidence_start_seconds)}</small></div>)}
+        {prepContext.open_commitments.map((commitment) => <div className={styles.briefingItem} key={commitment.id}><span className={styles.pill}>Commitment</span><strong>{commitment.text}</strong><small>{commitment.assignee || "Unassigned"} · {commitment.due_date ? dateLabel(commitment.due_date) : "No due date"}</small></div>)}
+        {prepContext.observations.map((observation) => <div className={styles.briefingItem} key={observation.id}><span className={styles.pill}>Memory</span><strong>{observation.content}</strong><small>Meeting {observation.source_meeting_id} · {secondsLabel(observation.evidence_start_seconds)}</small></div>)}
+      </section>}
       <div className={styles.relationship}><h3>Connect two entities</h3><form className={styles.form} onSubmit={createRelationship}><select value={relationshipSource} onChange={(e) => setRelationshipSource(e.target.value)} required><option value="">From entity</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}</select><input value={relationshipType} onChange={(e) => setRelationshipType(e.target.value)} placeholder="Relationship type" maxLength={100} required /><select value={relationshipTarget} onChange={(e) => setRelationshipTarget(e.target.value)} required><option value="">To entity</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === "relationship-create" || !relationshipSource || !relationshipTarget || relationshipSource === relationshipTarget}><Plus size={15} /> Add link</button></form></div>
       {relationships.length > 0 && <div className={styles.list}>{relationships.map((rel) => <div className={styles.relationshipRow} key={rel.id}><strong>{entityNameById.get(rel.source_entity_id) || "Entity"}</strong><span>— {rel.relationship_type.replaceAll("_", " ")} →</span><strong>{entityNameById.get(rel.target_entity_id) || "Entity"}</strong><small>{rel.provenance}</small></div>)}</div>}
     </section>}
