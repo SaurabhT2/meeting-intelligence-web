@@ -85,7 +85,7 @@ export default function IntegrationsPage() {
   useEffect(() => {
     if (!token || !apiConfigured) return;
     let active = true;
-    void load().catch(() => { if (active) setError("Unable to load integration settings."); });
+    void Promise.resolve().then(() => { if (active) void load(); });
     return () => { active = false; };
   }, [token, load]);
 
