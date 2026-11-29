@@ -116,10 +116,16 @@ export default function ExecutiveMemoryPage() {
   const [supersedeSelection, setSupersedeSelection] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!supabase) { setAuthReady(true); return; }
-    void supabase.auth.getSession().then(({ data }) => setSession(data.session)).finally(() => setAuthReady(true));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => data.subscription.unsubscribe();
+    if (!supabase) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active) { setSession(data.session); setAuthReady(true); }
+    }).catch(() => { if (active) setAuthReady(true); });
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      setAuthReady(true);
+    });
+    return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
 
   const token = session?.access_token;
@@ -158,7 +164,12 @@ export default function ExecutiveMemoryPage() {
     }
   }, [token, briefingPeriod]);
 
-  useEffect(() => { if (token) void load(); }, [token, load]);
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    void load().catch(() => { if (active) setError("Unable to load meeting memory."); });
+    return () => { active = false; };
+  }, [token, load]);
 
   const activeEntities = useMemo(() => entities.filter((entity) => entity.lifecycle_state === "active"), [entities]);
   const pendingDecisions = decisions.filter((decision) => decision.status === "proposed");
