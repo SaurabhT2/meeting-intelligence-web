@@ -19,6 +19,7 @@ import {
   type MeetingIntelligencePreferences,
   type MeetingAudioDownload,
   type MyActionsDashboard,
+  type WorkflowAction,
   type WorkflowApproval,
   type WorkspaceNotification,
 } from "@/lib/api";
@@ -126,6 +127,7 @@ export default function Home() {
     retrieval_mode?: string;
   } | null>(null);
   const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
+  const [workflowActions, setWorkflowActions] = useState<WorkflowAction[]>([]);
   const [workflowApprovals, setWorkflowApprovals] = useState<WorkflowApproval[]>([]);
   const [myActionsSummary, setMyActionsSummary] = useState<MyActionsDashboard["summary"] | null>(null);
   const [notifications, setNotifications] = useState<WorkspaceNotification[]>([]);
@@ -307,6 +309,7 @@ export default function Home() {
         apiRequest<WorkspaceNotification[]>("/api/v1/notifications?status=unread", token),
       ]);
       setActions(dashboard.items);
+      setWorkflowActions(dashboard.workflow_actions);
       setWorkflowApprovals(dashboard.pending_approvals);
       setMyActionsSummary(dashboard.summary);
       setNotifications(unread);
