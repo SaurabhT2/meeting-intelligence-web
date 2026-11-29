@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BrainCircuit, Check, CircleAlert, Clock3, LoaderCircle, Network, Plus, RefreshCw, Scale, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, BrainCircuit, Check, CircleAlert, Clock3, Download, LoaderCircle, Network, Plus, RefreshCw, Scale, ShieldCheck, X } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import Link from "next/link";
 import { apiConfigured, apiRequest } from "@/lib/api";
@@ -75,6 +75,7 @@ export default function ExecutiveMemoryPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -198,6 +199,23 @@ export default function ExecutiveMemoryPage() {
     finally { setBusyId(null); }
   };
 
+  const exportMemory = async () => {
+    if (!token) return;
+    setExportBusy(true); setError(""); setNotice("");
+    try {
+      const data = await apiRequest<Record<string, unknown>>("/api/v1/memory/export", token);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `meeting-intelligence-memory-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setNotice("Memory export prepared.");
+    } catch (e) { setError(message(e)); }
+    finally { setExportBusy(false); }
+  };
+
   const retryIngestion = async (run: IngestionRun) => {
     if (!token) return;
     setBusyId(run.id); setError(""); setNotice("");
@@ -277,7 +295,7 @@ export default function ExecutiveMemoryPage() {
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><Link href="/" className={styles.back}><ArrowLeft size={15} /> Workspace</Link><p className={styles.eyebrow}>PHASE 4 · PERSONAL INTELLIGENCE</p><h1>Executive Memory</h1><p className={styles.subtitle}>Evidence-backed context that connects people, projects, decisions and meetings.</p></div>
-      <button className={styles.refresh} onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? styles.spin : ""} /> Refresh</button>
+      <div className={styles.headerActions}><button className={styles.refresh} onClick={() => void exportMemory()} disabled={exportBusy}><Download size={15} /> {exportBusy ? "Exporting…" : "Export memory"}</button><button className={styles.refresh} onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? styles.spin : ""} /> Refresh</button></div>
     </header>
     {!apiConfigured && <div className={styles.alert}>Backend API is not configured. Set NEXT_PUBLIC_API_BASE_URL to connect Executive Memory.</div>}
     {error && <div className={styles.error}><CircleAlert size={16} />{error}<button onClick={() => setError("")} aria-label="Dismiss error"><X size={15} /></button></div>}
