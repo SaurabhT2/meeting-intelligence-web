@@ -1174,7 +1174,7 @@ export default function Home() {
           <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Ask your meetings</h3><p>Grounded answers with links back to the source transcript and audio.</p></div></div><span className="step-label">PHASE 3 / ASK</span></div>
           <form onSubmit={askMeetings}>
             <div className="form-row">
-              <div className="field"><label htmlFor="assistant-scope">Search scope</label><select id="assistant-scope" value={assistantScope} onChange={e => setAssistantScope(e.target.value as "library" | "meeting" | "selected")}><option value="library">All my permitted meetings</option><option value="meeting" disabled={!meeting}>Current meeting</option><option value="selected">Selected meetings — report</option></select></div>
+              <div className="field"><label htmlFor="assistant-scope">Search scope</label><select id="assistant-scope" value={assistantScope} onChange={e => setAssistantScope(e.target.value as "library" | "meeting" | "selected")}><option value="library">Meeting library (up to 20 candidates)</option><option value="meeting" disabled={!meeting}>Current meeting</option><option value="selected">Selected meetings — report</option></select></div>
             </div>
             {assistantScope === "selected" && <div className="meeting-preview">
               <div className="meeting-title"><Check size={16} /> Select meetings <span className="meeting-meta">· {selectedReportMeetingIds.length}/20</span></div>
