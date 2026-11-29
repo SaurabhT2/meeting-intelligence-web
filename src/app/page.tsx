@@ -1424,9 +1424,13 @@ export default function Home() {
         <section className="panel recordings-panel" id="my-actions">
           <div className="panel-heading">
             <div><span className="panel-icon violet"><Check /></span><div><h3>My Actions</h3><p>Track commitments and follow-ups across your meetings.</p></div></div>
-            <button className="secondary compact refresh-button" onClick={() => void loadActions()} disabled={actionsLoading}>
-              <RefreshCw size={14} className={actionsLoading ? "spin" : ""} /> Refresh
-            </button>
+            <div className="recording-actions">
+              <a className="secondary compact" href="/agents">Agents</a>
+              <a className="secondary compact" href="/integrations">Integrations</a>
+              <button className="secondary compact refresh-button" onClick={() => void loadActions()} disabled={actionsLoading}>
+                <RefreshCw size={14} className={actionsLoading ? "spin" : ""} /> Refresh
+              </button>
+            </div>
           </div>
           {myActionsSummary && (
             <div className="notes-columns">
