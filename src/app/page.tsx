@@ -7,6 +7,14 @@ import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type 
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
+type SavedMeetingAnswer = {
+  id: string;
+  title: string;
+  question: string;
+  answer: string;
+  confidence: "high" | "medium" | "low";
+  created_at: string;
+};
 
 const GOOGLE_AUTH_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
 const EMAIL_OTP_ENABLED = process.env.NEXT_PUBLIC_EMAIL_OTP_ENABLED === "true";
@@ -82,6 +90,9 @@ export default function Home() {
   const [assistantError, setAssistantError] = useState("");
   const [assistantSaveBusy, setAssistantSaveBusy] = useState(false);
   const [assistantSaved, setAssistantSaved] = useState(false);
+  const [savedAnswers, setSavedAnswers] = useState<SavedMeetingAnswer[]>([]);
+  const [savedAnswersLoading, setSavedAnswersLoading] = useState(false);
+  const [savedAnswersError, setSavedAnswersError] = useState("");
   const [assistantResult, setAssistantResult] = useState<{
     answer: string;
     citations: Array<{ evidence_id: string; meeting_id: string; title: string; start_seconds: number | null; end_seconds: number | null; quote: string }>;
@@ -163,6 +174,27 @@ export default function Home() {
 
   const token = session?.access_token;
   const sessionId = session?.user.id;
+
+  const loadSavedAnswers = useCallback(async () => {
+    if (!token) {
+      setSavedAnswers([]);
+      return;
+    }
+    setSavedAnswersLoading(true);
+    setSavedAnswersError("");
+    try {
+      const items = await apiRequest<SavedMeetingAnswer[]>("/api/v1/assistant/answers", token);
+      setSavedAnswers(items);
+    } catch (e) {
+      setSavedAnswersError(e instanceof Error ? e.message : "Unable to load saved answers.");
+    } finally {
+      setSavedAnswersLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadSavedAnswers();
+  }, [loadSavedAnswers]);
 
   const loadRecordings = useCallback(async () => {
     if (!supabase || !sessionId) return;
@@ -388,10 +420,25 @@ export default function Home() {
         }),
       });
       setAssistantSaved(true);
+      await loadSavedAnswers();
     } catch (e) {
       setAssistantError(e instanceof Error ? e.message : "Unable to save this answer.");
     } finally {
       setAssistantSaveBusy(false);
+    }
+  };
+
+  const deleteSavedAnswer = async (answerId: string) => {
+    if (!token) return;
+    try {
+      await apiRequest<void>(
+        `/api/v1/assistant/answers/${encodeURIComponent(answerId)}`,
+        token,
+        { method: "DELETE" },
+      );
+      setSavedAnswers((current) => current.filter((item) => item.id !== answerId));
+    } catch (e) {
+      setSavedAnswersError(e instanceof Error ? e.message : "Unable to delete saved answer.");
     }
   };
 
@@ -1104,6 +1151,23 @@ export default function Home() {
             <button className="primary" type="submit" disabled={!apiConfigured || assistantBusy || assistantQuestion.trim().length < 3}>{assistantBusy ? <><LoaderCircle className="spin" size={17} /> Searching your meetings…</> : <><Sparkles size={17} /> Ask meetings</>}</button>
           </form>
           {assistantError && <div className="notice recording-notice"><CircleAlert size={16} /> {assistantError}</div>}
+          <div className="meeting-preview">
+            <div className="meeting-title"><Check size={16} /> Saved answers <span className="meeting-meta">· {savedAnswers.length}</span></div>
+            {savedAnswersLoading && <p className="muted">Loading saved answers…</p>}
+            {savedAnswersError && <div className="notice recording-notice"><CircleAlert size={16} /> {savedAnswersError}</div>}
+            {!savedAnswersLoading && savedAnswers.length === 0 && <p className="muted">Saved answers will appear here for quick reference.</p>}
+            {savedAnswers.map((item) => (
+              <div className="recording-row" key={item.id}>
+                <div className="recording-main">
+                  <strong>{item.title}</strong>
+                  <p className="muted">{item.question}</p>
+                  <p>{item.answer}</p>
+                  <span className="meeting-meta">{item.confidence} confidence · {new Date(item.created_at).toLocaleDateString()}</span>
+                </div>
+                <button className="secondary compact" type="button" onClick={() => void deleteSavedAnswer(item.id)}>Delete</button>
+              </div>
+            ))}
+          </div>
           {assistantResult && <div className="meeting-preview">
             <div className="meeting-title"><Sparkles size={16} /> Answer <span className="meeting-meta">· {assistantResult.confidence} confidence{assistantResult.abstained ? " · insufficient evidence" : ""}</span></div>
             <p>{assistantResult.answer}</p>
