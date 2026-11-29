@@ -17,7 +17,7 @@ concurrency:
 jobs:
   quality:
     name: Web lint, typecheck and production build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out Web application
@@ -67,7 +67,7 @@ jobs:
 
   browser-acceptance:
     name: Web Playwright browser acceptance
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: quality
     timeout-minutes: 30
     steps:
