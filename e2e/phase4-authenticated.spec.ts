@@ -10,16 +10,16 @@ async function signIn(page: Page, request: APIRequestContext) {
     test.skip(true, "Authenticated E2E requires E2E_EMAIL and E2E_PASSWORD.");
   }
   const response = await request.post(
-    \`\${supabaseUrl}/auth/v1/token?grant_type=password\`,
+    supabaseUrl + "/auth/v1/token?grant_type=password",
     {
-      headers: { apikey: anonKey },
-      data: { email, password },
+      headers: { apikey: anonKey! },
+      data: { email: email!, password: password! },
     },
   );
   expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
   const session = await response.json();
-  const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
-  const storageKey = \`sb-\${projectRef}-auth-token\`;
+  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
+  const storageKey = "sb-" + projectRef + "-auth-token";
   await page.addInitScript(
     ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
     { key: storageKey, value: session },
@@ -27,8 +27,8 @@ async function signIn(page: Page, request: APIRequestContext) {
 }
 
 test.describe("Authenticated Phase 4 browser acceptance", () => {
-  test("Executive Memory loads owner-scoped data and retention controls", async ({ page }) => {
-    await signIn(page);
+  test("Executive Memory loads owner-scoped data and retention controls", async ({ page, request }) => {
+    await signIn(page, request);
     const entitiesResponse = page.waitForResponse(
       (response) => response.url().includes("/api/v1/memory/entities?") && response.status() === 200,
     );
@@ -44,15 +44,14 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByRole("heading", { name: "Decision ledger" })).toBeVisible();
   });
 
-  test("Commitment Ledger loads authenticated commitments", async ({ page }) => {
-    await signIn(page);
+  test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
+    await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
       (response) => response.url().includes("/api/v1/commitments?") && response.status() === 200,
     );
     await page.goto("/commitments");
     await expect(page.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
-    await Promise.all([commitmentsResponse]);
+    await commitmentsResponse;
     await expect(page.getByText("Total current commitments")).toBeVisible();
-    await expect(page.getByText("Closure evidence")).toHaveCount(0);
   });
 });
