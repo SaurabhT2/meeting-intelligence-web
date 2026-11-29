@@ -13,10 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality-and-browser-acceptance:
-    name: Web quality and browser acceptance
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+  quality:
+    name: Web lint, typecheck and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Check out Web application
         uses: actions/checkout@v4
@@ -43,7 +43,24 @@ jobs:
           NEXT_PUBLIC_API_BASE_URL: https://api.example.test
           NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
 
-      - name: Install Chromium for browser acceptance tests
+  browser-acceptance:
+    name: Web Playwright browser acceptance
+    runs-on: ubuntu-24.04
+    needs: quality
+    timeout-minutes: 30
+    steps:
+      - name: Check out Web application
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install Chromium and system dependencies
         run: npx playwright install --with-deps chromium
 
       - name: Browser functional acceptance
