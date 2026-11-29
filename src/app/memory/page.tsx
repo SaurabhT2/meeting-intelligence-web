@@ -39,7 +39,7 @@ type Briefing = {
   generated_at: string;
   summary: {
     pending_decisions: number; open_commitments: number; overdue_commitments: number;
-    observations_to_review: number; recent_interactions: number;
+    due_soon_commitments: number; observations_to_review: number; recent_interactions: number;
   };
   open_commitments: Array<{ id: string; text: string; assignee: string | null; due_date: string | null }>;
 };
@@ -349,6 +349,7 @@ export default function ExecutiveMemoryPage() {
         <div className={styles.briefingMetrics}>
           <span><strong>{briefing?.summary.open_commitments ?? 0}</strong> open commitments</span>
           <span><strong>{briefing?.summary.overdue_commitments ?? 0}</strong> overdue</span>
+          <span><strong>{briefing?.summary.due_soon_commitments ?? 0}</strong> due this week</span>
           <span><strong>{briefing?.summary.pending_decisions ?? 0}</strong> proposed decisions</span>
         </div>
         {(briefing?.open_commitments || []).slice(0, 4).map((item) => <div className={styles.briefingItem} key={item.id}>
