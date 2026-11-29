@@ -233,7 +233,16 @@ export type LocationSnapshot = {
   consent_version: string;
 };
 
-export type LocationSearchResult = LocationSnapshot & {
+export type LocationSearchResult = {
+  id: string;
+  meeting_id: string;
+  boundary: "start" | "end";
+  precision_level: "approximate" | "exact";
+  latitude: number | null;
+  longitude: number | null;
+  venue_label: string | null;
+  captured_at: string;
+  source: "device_location" | "manual";
   meeting_title: string;
   meeting_started_at: string | null;
   meeting_ended_at: string | null;
