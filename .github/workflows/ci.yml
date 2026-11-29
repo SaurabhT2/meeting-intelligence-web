@@ -29,7 +29,9 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        id: install
+        continue-on-error: true
+        run: set -o pipefail; npm install 2>&1 | tee install.log
 
       - name: ESLint
         id: eslint
@@ -65,7 +67,7 @@ jobs:
 
   browser-acceptance:
     name: Web Playwright browser acceptance
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     needs: quality
     timeout-minutes: 30
     steps:
