@@ -70,7 +70,7 @@ export default function CommitmentsPage() {
   const visible = useMemo(() => items.filter((item) => {
     if (filter === "suggested") return item.review_state === "suggested";
     if (filter === "confirmed") return item.review_state === "confirmed" && item.status === "open";
-    if (filter === "closed") return item.status === "done" || item.status === "dropped";
+    if (filter === "closed") return item.review_state === "rejected" || item.status === "done" || item.status === "dropped";
     return true;
   }), [items, filter]);
 
