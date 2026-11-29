@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag } from "@/lib/api";
+import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
-type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes };
+type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 
 const GOOGLE_AUTH_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
 const EMAIL_OTP_ENABLED = process.env.NEXT_PUBLIC_EMAIL_OTP_ENABLED === "true";
@@ -55,6 +55,11 @@ export default function Home() {
   const [meetingId, setMeetingId] = useState("");
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
   const [notes, setNotes] = useState<MeetingNotes | null>(null);
+  const [notesTemplates, setNotesTemplates] = useState<NotesTemplate[]>([]);
+  const [selectedNotesTemplateId, setSelectedNotesTemplateId] = useState("00000000-0000-0000-0000-000000000001");
+  const [newTemplateName, setNewTemplateName] = useState("");
+  const [newTemplatePrompt, setNewTemplatePrompt] = useState("");
+  const [newTemplateSections, setNewTemplateSections] = useState("Key points, Decisions, Action items, Risks");
   const [notesJob, setNotesJob] = useState<MeetingNotesJob | null>(null);
   const [notesStatus, setNotesStatus] = useState("");
   const [error, setError] = useState("");
@@ -237,6 +242,21 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [token]);
 
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setTimeout(() => {
+      void apiRequest<NotesTemplate[]>("/api/v1/notes/templates", token)
+        .then((rows) => {
+          setNotesTemplates(rows);
+          if (rows.length > 0 && !rows.some((item) => item.id === selectedNotesTemplateId)) {
+            setSelectedNotesTemplateId(rows.find((item) => item.name === "General meeting")?.id || rows[0].id);
+          }
+        })
+        .catch(() => undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [token, selectedNotesTemplateId]);
+
   const hasActiveRecordings = recordings.some((recording) =>
     recording.status === "queued" || recording.status === "processing"
   );
@@ -350,11 +370,11 @@ export default function Home() {
       setSelectedFolderId(folderInfo.folder_id);
       setMeetingTags(assignedTags);
       try {
-        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${result.meeting_id}/notes`, token);
+        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${result.meeting_id}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
         setNotes(saved.notes);
         setNotesStatus("Saved notes are available across your devices.");
       } catch {
-        const status = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${result.meeting_id}/notes/status`, token);
+        const status = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${result.meeting_id}/notes/status?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
         if (status.status !== "not_started") {
           setNotesJob(status);
           if (status.status === "queued" || status.status === "processing") {
@@ -466,11 +486,11 @@ export default function Home() {
     setBusy(true); setError(""); setNotesStatus("Submitting notes request to the local PC agent…");
     try {
       const result = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${activeMeetingId}/notes`, token, {
-        method: "POST", body: JSON.stringify({ regenerate }),
+        method: "POST", body: JSON.stringify({ regenerate, template_id: selectedNotesTemplateId }),
       });
       setNotesJob(result);
       if (result.status === "succeeded") {
-        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes`, token);
+        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
         setNotes(saved.notes);
         setNotesStatus("Notes saved to your shared workspace.");
       } else if (result.status === "queued" || result.status === "processing") {
@@ -488,7 +508,7 @@ export default function Home() {
     if (!token || !meeting) return;
     setBusy(true); setError("");
     try {
-      const result = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes`, token);
+      const result = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
       setNotes(result.notes);
       setNotesStatus("Saved notes are available across your devices.");
     } catch (e) { setError(e instanceof Error ? e.message : "No saved notes found."); }
@@ -509,7 +529,7 @@ export default function Home() {
         if (!active) return;
         setNotesJob(updated);
         if (updated.status === "succeeded") {
-          const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes`, token);
+          const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
           if (active) {
             setNotes(saved.notes);
             setNotesStatus("Notes saved to your shared workspace. They are now available on Android and web.");
@@ -525,6 +545,59 @@ export default function Home() {
     }, 2500);
     return () => { active = false; window.clearTimeout(timer); };
   }, [token, activeMeetingId, notesJob]);
+
+  const selectNotesTemplate = async (templateId: string) => {
+    setSelectedNotesTemplateId(templateId);
+    setNotes(null);
+    setNotesJob(null);
+    if (!token || !activeMeetingId) return;
+    setBusy(true);
+    try {
+      const saved = await apiRequest<NotesResponse>(
+        `/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(templateId)}`,
+        token,
+      );
+      setNotes(saved.notes);
+      setNotesStatus("Saved notes are available for this template.");
+    } catch {
+      setNotesStatus("No saved notes for this template yet. Generate a summary to create one.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createNotesTemplate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !newTemplateName.trim() || !newTemplatePrompt.trim()) return;
+    const sections = newTemplateSections.split(",").map((heading, index) => {
+      const clean = heading.trim();
+      return {
+        key: clean.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || `section_${index + 1}`,
+        heading: clean,
+      };
+    }).filter((section) => section.heading);
+    if (sections.length === 0) return;
+    setBusy(true);
+    try {
+      const created = await apiRequest<NotesTemplate>("/api/v1/notes/templates", token, {
+        method: "POST",
+        body: JSON.stringify({
+          name: newTemplateName.trim(),
+          description: "Custom meeting summary template",
+          prompt: newTemplatePrompt.trim(),
+          sections,
+        }),
+      });
+      setNotesTemplates((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
+      setNewTemplateName("");
+      setNewTemplatePrompt("");
+      await selectNotesTemplate(created.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to create summary template.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const searchMeetings = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -975,8 +1048,30 @@ export default function Home() {
             <div className="field"><label htmlFor="new-tag">Create tag</label><input id="new-tag" value={newTagName} onChange={(e) => setNewTagName(e.target.value)} placeholder="Tag name" /></div>
             <button className="secondary compact" type="submit" disabled={organizationBusy || !newTagName.trim()}>Add tag</button>
           </form>
+          <div className="action-row">
+            <div className="field">
+              <label htmlFor="notes-template">Summary template</label>
+              <select id="notes-template" value={selectedNotesTemplateId} onChange={(e) => void selectNotesTemplate(e.target.value)} disabled={busy}>
+                {notesTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <form className="action-row" onSubmit={createNotesTemplate}>
+            <div className="field"><label htmlFor="new-template-name">Create custom template</label><input id="new-template-name" value={newTemplateName} onChange={(e) => setNewTemplateName(e.target.value)} placeholder="Template name" /></div>
+            <div className="field"><label htmlFor="new-template-prompt">AI instructions</label><input id="new-template-prompt" value={newTemplatePrompt} onChange={(e) => setNewTemplatePrompt(e.target.value)} placeholder="What should the summary focus on?" /></div>
+            <div className="field"><label htmlFor="new-template-sections">Sections</label><input id="new-template-sections" value={newTemplateSections} onChange={(e) => setNewTemplateSections(e.target.value)} placeholder="Key points, Decisions, Risks" /></div>
+            <button className="secondary compact" type="submit" disabled={busy || !newTemplateName.trim() || !newTemplatePrompt.trim()}>Create template</button>
+          </form>
           <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your local PC agent is processing this request. You can continue using Android or web.</p></div>}</section>}
-        {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>AI-generated meeting intelligence</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p><div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div></section>}
+        {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>{notesTemplates.find((item) => item.id === selectedNotesTemplateId)?.name || "AI-generated meeting intelligence"}</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
+          {notes.sections && notes.sections.length > 0 ? (
+            <div className="notes-columns">
+              {notes.sections.map((section) => <div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item, index) => <li key={index}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}
+            </div>
+          ) : (
+            <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div>
+          )}
+        </section>}
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
