@@ -219,7 +219,11 @@ export default function ExecutiveMemoryPage() {
         body: JSON.stringify({
           review_state,
           ...(review_state === "corrected" ? { content: (observationEdits[item.id] || item.content).trim() } : {}),
-          ...(["confirmed", "corrected"].includes(review_state) && observationEntity[item.id] ? { entity_id: observationEntity[item.id] } : {}),
+          ...(["confirmed", "corrected"].includes(review_state)
+            ? Object.prototype.hasOwnProperty.call(observationEntity, item.id)
+              ? { entity_id: observationEntity[item.id] || null }
+              : item.entity_id ? { entity_id: item.entity_id } : {}
+            : {}),
         }),
       });
       setNotice(review_state === "confirmed" ? "Observation confirmed." : review_state === "corrected" ? "Observation correction saved." : "Observation rejected.");
