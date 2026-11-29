@@ -70,3 +70,17 @@ export async function apiRequest<T>(path: string, accessToken: string, init: Req
 }
 
 export const apiConfigured = Boolean(apiBase);
+
+export type WorkspaceActionItem = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  text: string;
+  assignee: string | null;
+  due_date: string | null;
+  status: "open" | "done" | "dropped";
+  evidence_start_seconds: number | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+};
