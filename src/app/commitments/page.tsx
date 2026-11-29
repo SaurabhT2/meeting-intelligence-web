@@ -90,7 +90,7 @@ export default function CommitmentsPage() {
   useEffect(() => {
     if (!token) return;
     let active = true;
-    void load().catch(() => { if (active) setError("Unable to load commitments."); });
+    void Promise.resolve().then(() => { if (active) void load(); });
     return () => { active = false; };
   }, [token, load]);
 
