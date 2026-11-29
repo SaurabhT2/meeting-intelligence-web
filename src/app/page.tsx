@@ -76,6 +76,16 @@ export default function Home() {
   const [searchSpeaker, setSearchSpeaker] = useState("");
   const [globalSearchResults, setGlobalSearchResults] = useState<MeetingSearchResult[]>([]);
   const [globalSearchBusy, setGlobalSearchBusy] = useState(false);
+  const [assistantQuestion, setAssistantQuestion] = useState("");
+  const [assistantScope, setAssistantScope] = useState<"library" | "meeting">("library");
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [assistantError, setAssistantError] = useState("");
+  const [assistantResult, setAssistantResult] = useState<{
+    answer: string;
+    citations: Array<{ evidence_id: string; meeting_id: string; title: string; start_seconds: number | null; end_seconds: number | null; quote: string }>;
+    confidence: "high" | "medium" | "low";
+    abstained: boolean;
+  } | null>(null);
   const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
   const [actionsLoading, setActionsLoading] = useState(false);
   const [actionsError, setActionsError] = useState("");
@@ -309,6 +319,49 @@ export default function Home() {
     if (recordingFilter === "attention") return recording.status === "upload_pending" || recording.status === "failed" || recording.status === "cancelled";
     return true;
   });
+
+  const askMeetings = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || assistantQuestion.trim().length < 3) return;
+    if (assistantScope === "meeting" && !meeting) {
+      setAssistantError("Open a meeting first to ask about that meeting.");
+      return;
+    }
+    setAssistantBusy(true);
+    setAssistantError("");
+    setAssistantResult(null);
+    try {
+      const path = assistantScope === "meeting" && meeting
+        ? `/api/v1/assistant/meetings/${encodeURIComponent(meeting.meeting_id)}/ask`
+        : "/api/v1/assistant/ask";
+      const result = await apiRequest<NonNullable<typeof assistantResult>>(path, token, {
+        method: "POST",
+        body: JSON.stringify({ question: assistantQuestion.trim() }),
+      });
+      setAssistantResult(result);
+    } catch (e) {
+      setAssistantError(e instanceof Error ? e.message : "Meeting assistant request failed.");
+    } finally {
+      setAssistantBusy(false);
+    }
+  };
+
+  const openAssistantCitation = async (citation: NonNullable<typeof assistantResult>["citations"][number]) => {
+    if (!token) return;
+    if (citation.start_seconds === null) {
+      await viewTranscript(citation.meeting_id);
+      return;
+    }
+    try {
+      const audio = await apiRequest<MeetingAudioDownload>(
+        `/api/v1/library/meetings/${encodeURIComponent(citation.meeting_id)}/audio`,
+        token,
+      );
+      window.open(`${audio.url}#t=${Math.max(0, Math.floor(citation.start_seconds))}`, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      setAssistantError(e instanceof Error ? e.message : "Unable to open source audio.");
+    }
+  };
 
   const viewTranscript = async (id: string) => {
     await loadMeeting(id);
@@ -984,6 +1037,7 @@ export default function Home() {
         <a className="nav-item active" href="#top"><Activity size={17} /> Overview</a>
         <a className="nav-item" href="#recordings"><ListMusic size={17} /> My recordings</a>
         <a className="nav-item" href="#upload"><Headphones size={17} /> Transcribe</a>
+        <a className="nav-item" href="#ask"><Sparkles size={17} /> Ask meetings</a>
         <div className="sidebar-bottom"><div className="secure-label"><ShieldCheck size={15} /> Private workspace</div><div className="user-row"><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div><div className="user-meta"><strong>{session.user.email}</strong><span>Personal account</span></div><button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={16} /></button></div></div>
       </aside>
       <section className="main-panel" id="top">
@@ -991,6 +1045,26 @@ export default function Home() {
         {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
         {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
         <div className="welcome-row"><div><h2>Good to see you.</h2><p className="muted">Bring a recording or open a meeting already synced from your Android device.</p></div><div className="date-chip"><Clock3 size={15} /> Your private workspace</div></div>
+        <section className="panel automation-panel" id="ask">
+          <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Ask your meetings</h3><p>Grounded answers with links back to the source transcript and audio.</p></div></div><span className="step-label">PHASE 3 / ASK</span></div>
+          <form onSubmit={askMeetings}>
+            <div className="form-row">
+              <div className="field"><label htmlFor="assistant-scope">Search scope</label><select id="assistant-scope" value={assistantScope} onChange={e => setAssistantScope(e.target.value as "library" | "meeting")}><option value="library">All my permitted meetings</option><option value="meeting" disabled={!meeting}>Current meeting</option></select></div>
+            </div>
+            <div className="field"><label htmlFor="assistant-question">What would you like to know?</label><textarea id="assistant-question" rows={3} value={assistantQuestion} onChange={e => setAssistantQuestion(e.target.value)} placeholder="What decisions did we make about the launch? Who owns the next steps?" /></div>
+            <button className="primary" type="submit" disabled={!apiConfigured || assistantBusy || assistantQuestion.trim().length < 3}>{assistantBusy ? <><LoaderCircle className="spin" size={17} /> Searching your meetings…</> : <><Sparkles size={17} /> Ask meetings</>}</button>
+          </form>
+          {assistantError && <div className="notice recording-notice"><CircleAlert size={16} /> {assistantError}</div>}
+          {assistantResult && <div className="meeting-preview">
+            <div className="meeting-title"><Sparkles size={16} /> Answer <span className="meeting-meta">· {assistantResult.confidence} confidence{assistantResult.abstained ? " · insufficient evidence" : ""}</span></div>
+            <p>{assistantResult.answer}</p>
+            {assistantResult.citations.length > 0 && <div className="recording-list">{assistantResult.citations.map((citation, index) => <article className="recording-row" key={citation.evidence_id + index}>
+              <div className="recording-file-icon"><FileText size={17} /></div>
+              <div className="recording-details"><strong>{citation.title}</strong><p>“{citation.quote}”</p><small>{citation.start_seconds === null ? "Transcript evidence" : `Source at ${Math.floor(citation.start_seconds)}s`}</small></div>
+              <div className="recording-actions"><button className="secondary compact" type="button" onClick={() => void openAssistantCitation(citation)}>{citation.start_seconds === null ? "Open transcript" : "Play evidence"}</button></div>
+            </article>)}</div>}
+          </div>}
+        </section>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <div className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Upload audio for private server-side processing.</p></div></div><span className="step-label">01 / AUDIO</span></div>
