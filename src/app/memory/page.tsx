@@ -35,6 +35,12 @@ type DecisionLink = { id: string; newer_decision_id: string; superseded_decision
 type MemoryAlias = { id: string; entity_id: string; alias: string };
 type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
 type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
+type RetentionPolicy = {
+  retention_days: number;
+  cleanup_schedule_utc: string;
+  policy_scope: string[];
+  excluded_data: string[];
+};
 type Briefing = {
   generated_at: string;
   summary: {
@@ -85,6 +91,7 @@ export default function ExecutiveMemoryPage() {
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
+  const [retentionPolicy, setRetentionPolicy] = useState<RetentionPolicy | null>(null);
   const [briefingPeriod, setBriefingPeriod] = useState<"day" | "week">("week");
   const [prepContext, setPrepContext] = useState<MeetingPrep | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -122,7 +129,7 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows] = await Promise.all([
+      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<MemoryAlias[]>("/api/v1/memory/aliases?limit=500", token).catch(() => []),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
@@ -132,6 +139,7 @@ export default function ExecutiveMemoryPage() {
         apiRequest<Briefing>(`/api/v1/memory/briefing?period=${briefingPeriod}`, token).catch(() => null),
         apiRequest<DecisionLink[]>("/api/v1/memory/decision-links?limit=200", token).catch(() => []),
         apiRequest<IngestionRun[]>("/api/v1/memory/ingestion-runs?limit=100", token).catch(() => []),
+        apiRequest<RetentionPolicy>("/api/v1/memory/retention", token).catch(() => null),
       ]);
       setEntities(entityRows);
       setAliases(aliasRows);
@@ -142,6 +150,7 @@ export default function ExecutiveMemoryPage() {
       setTimeline(timelineRows);
       setRelationships(relationshipRows);
       setBriefing(briefingRow);
+      setRetentionPolicy(retentionRow);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -422,8 +431,19 @@ export default function ExecutiveMemoryPage() {
           <strong>{item.text}</strong><small>{item.assignee || "Unassigned"} · {item.due_date ? dateLabel(item.due_date) : "No due date"}</small>
         </div>)}
         <small className={styles.generated}>Updated {briefing ? dateLabel(briefing.generated_at) : "when loaded"}</small>
-        <p className={styles.muted}>Privacy controls: export your records or delete derived Executive Memory. Meetings, transcripts and Commitment Ledger items are retained.</p>
-        <div className={styles.reviewActions}><button className={styles.refresh} onClick={() => void exportMemory()} disabled={exportBusy}><Download size={15} /> {exportBusy ? "Exporting…" : "Export JSON"}</button><button className={styles.reject} onClick={() => void deleteAllMemory()} disabled={deleteAllBusy}>{deleteAllBusy ? "Deleting…" : "Delete all Executive Memory"}</button></div>
+        <section className={styles.retentionCard} aria-labelledby="retention-policy-title">
+          <div className={styles.retentionHead}>
+            <h3 id="retention-policy-title">Executive Memory retention</h3>
+            <strong>{retentionPolicy?.retention_days ?? 365} days</strong>
+          </div>
+          <p className={styles.muted}>Derived Executive Memory is automatically deleted after 365 days. Cleanup runs daily ({retentionPolicy?.cleanup_schedule_utc ?? "02:17 UTC"}).</p>
+          <p className={styles.retentionFoot}>This covers entities, aliases, relationships, observations, decisions, decision history, interaction summaries and ingestion history. Original meetings, transcripts, recordings and Commitment Ledger items are not deleted by this policy.</p>
+          <div className={styles.reviewActions}>
+            <button className={styles.refresh} onClick={() => void exportMemory()} disabled={exportBusy}><Download size={15} /> {exportBusy ? "Exporting…" : "Export JSON"}</button>
+            <button className={styles.reject} onClick={() => void deleteAllMemory()} disabled={deleteAllBusy}>{deleteAllBusy ? "Deleting…" : "Delete all Executive Memory"}</button>
+          </div>
+          <small className={styles.retentionFoot}>You can export your memory at any time or delete it immediately. Deletion cannot be undone.</small>
+        </section>
       </div>
       <div className={styles.panel}>
         <div className={styles.panelHead}><BrainCircuit size={18} /><h2>Search across memory</h2></div>
