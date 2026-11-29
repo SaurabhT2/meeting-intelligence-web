@@ -80,6 +80,7 @@ export default function ExecutiveMemoryPage() {
   const [relationshipType, setRelationshipType] = useState("works_with");
   const [observationEntity, setObservationEntity] = useState<Record<string, string>>({});
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+  const [supersedeSelection, setSupersedeSelection] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return; }
@@ -161,6 +162,32 @@ export default function ExecutiveMemoryPage() {
         }),
       });
       setNotice(review_state === "confirmed" ? "Observation confirmed." : "Observation rejected.");
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const supersedeDecision = async (newer: Decision) => {
+    if (!token) return;
+    const previous = decisions.find((item) => item.id === supersedeSelection[newer.id]);
+    if (!previous) return;
+    setBusyId(newer.id); setError(""); setNotice("");
+    try {
+      await apiRequest(
+        `/api/v1/memory/decisions/${newer.id}/supersede`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            previous_decision_id: previous.id,
+            expected_revision: previous.current_revision,
+            change_note: decisionNotes[newer.id]?.trim() || "Superseded by a newer accepted decision.",
+          }),
+        },
+      );
+      setSupersedeSelection((current) => ({ ...current, [newer.id]: "" }));
+      setDecisionNotes((current) => ({ ...current, [newer.id]: "" }));
+      setNotice("Previous decision superseded and linked to the newer decision.");
       await load();
     } catch (e) { setError(message(e)); }
     finally { setBusyId(null); }
@@ -264,7 +291,10 @@ export default function ExecutiveMemoryPage() {
         <div className={styles.evidence}>Meeting <code>{item.source_meeting_id || "Not linked"}</code> · {secondsLabel(item.evidence_start_seconds)} · {dateLabel(item.updated_at)}</div>
         {item.entity_id && <div className={styles.evidence}>Context: {entityNameById.get(item.entity_id) || "Linked entity"}</div>}
         {item.status === "proposed" && <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Optional review note" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "accepted")}>Accept</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void updateDecision(item, "rejected")}>Reject</button></div>}
-        {item.status === "accepted" && <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Implementation note" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "implemented")}>Mark implemented</button><button className={styles.secondary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "reversed")}>Reverse</button></div>}
+        {item.status === "accepted" && <>
+          <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Implementation or supersession reason" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "implemented")}>Mark implemented</button><button className={styles.secondary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "reversed")}>Reverse</button></div>
+          <div className={styles.reviewActions}><select value={supersedeSelection[item.id] || ""} onChange={(e) => setSupersedeSelection((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">Supersede an earlier decision…</option>{decisions.filter((candidate) => candidate.id !== item.id && ["accepted", "implemented"].includes(candidate.status)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}</select><button className={styles.secondary} disabled={busyId === item.id || !supersedeSelection[item.id]} onClick={() => void supersedeDecision(item)}>Supersede selected</button></div>
+        </>}
       </article>)}</div>}
       <p className={styles.muted}>Decision revisions are append-only. A stale update is rejected instead of silently overwriting a newer revision.</p>
     </section>}
