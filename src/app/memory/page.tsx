@@ -116,7 +116,10 @@ export default function ExecutiveMemoryPage() {
   const [supersedeSelection, setSupersedeSelection] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!supabase) { setAuthReady(true); return; }
+    if (!supabase) {
+      queueMicrotask(() => setAuthReady(true));
+      return;
+    }
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (active) { setSession(data.session); setAuthReady(true); }
@@ -127,7 +130,6 @@ export default function ExecutiveMemoryPage() {
     });
     return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
-
   const token = session?.access_token;
 
   const load = useCallback(async () => {
