@@ -1002,6 +1002,44 @@ export default function Home() {
     }
   };
 
+  const decideWorkflowApproval = async (
+    approvalId: string,
+    decision: "approved" | "rejected",
+  ) => {
+    if (!token) return;
+    setActionBusy(true);
+    setActionsError("");
+    try {
+      await apiRequest(
+        `/api/v1/workflows/approvals/${encodeURIComponent(approvalId)}/decision`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({ decision, reason: "Reviewed in My Actions" }),
+        },
+      );
+      await loadActions();
+    } catch (e) {
+      setActionsError(e instanceof Error ? e.message : "Unable to update approval.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const markNotificationRead = async (notificationId: string) => {
+    if (!token) return;
+    try {
+      await apiRequest(
+        `/api/v1/notifications/${encodeURIComponent(notificationId)}`,
+        token,
+        { method: "PATCH", body: JSON.stringify({ status: "read" }) },
+      );
+      setNotifications((current) => current.filter((item) => item.id !== notificationId));
+    } catch (e) {
+      setActionsError(e instanceof Error ? e.message : "Unable to update notification.");
+    }
+  };
+
   const updateAutoGenerateNotes = async (enabled: boolean) => {
     if (!token) return;
     const previous = autoGenerateNotes;
