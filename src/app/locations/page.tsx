@@ -84,7 +84,6 @@ export default function LocationsPage() {
 
   useEffect(() => {
     if (!session) return;
-    setEntityId("");
     void request<LocationEntity[]>(
       "/api/v1/memory/entities?entity_type=" + associationType + "&limit=200",
     )
@@ -269,7 +268,7 @@ export default function LocationsPage() {
           <strong>{item.boundary.toUpperCase()} · {item.precision}</strong><div style={{ fontSize: 13, color: "var(--muted, #64748b)" }}>{item.venue_label || item.captured_at} · {item.source}</div>
           {item.latitude !== null && item.longitude !== null && <a href={mapUrl(item.latitude, item.longitude)} target="_blank" rel="noreferrer">Open map</a>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            <select style={field} value={associationType} onChange={(event) => setAssociationType(event.target.value as "account" | "project")}><option value="account">Account</option><option value="project">Project</option></select>
+            <select style={field} value={associationType} onChange={(event) => { setAssociationType(event.target.value as "account" | "project"); setEntityId(""); }}><option value="account">Account</option><option value="project">Project</option></select>
             <select style={field} value={entityId} onChange={(event) => setEntityId(event.target.value)}>
               <option value="">Choose an {associationType}</option>
               {entities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}
