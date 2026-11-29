@@ -1470,6 +1470,13 @@ export default function Home() {
               ))}
             </div>
           )}
+          {workflowActions.some((item) => item.status === "approved") && (
+            <div className="notice">
+              <Clock3 size={16} />
+              {workflowActions.filter((item) => item.status === "approved").length}
+              approved workflow action(s) are waiting for the local workflow worker.
+            </div>
+          )}
           {workflowActions.filter((item) => (
             item.status === "succeeded" && typeof item.result?.draft === "string"
           )).length > 0 && (
