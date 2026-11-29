@@ -50,7 +50,7 @@ export default function CommitmentsPage() {
   const [closeEvidence, setCloseEvidence] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) { setAuthReady(true); return; }
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (active) { setSession(data.session); setAuthReady(true); }
