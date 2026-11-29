@@ -44,9 +44,12 @@ type Briefing = {
   open_commitments: Array<{ id: string; text: string; assignee: string | null; due_date: string | null }>;
 };
 type SearchResults = {
+  entities: Entity[];
+  aliases: Array<{ id: string; alias: string; entity: { canonical_name: string; entity_type: string } | null }>;
   observations: Observation[];
   decisions: Decision[];
   timeline: TimelineEntry[];
+  commitments: Array<{ id: string; text: string; assignee: string | null; due_date: string | null; meeting_id: string }>;
 };
 type MeetingPrep = {
   generated_at: string;
@@ -405,10 +408,13 @@ export default function ExecutiveMemoryPage() {
           <button className={styles.primary} disabled={searchBusy || searchQuery.trim().length < 2}>{searchBusy ? "Searching…" : "Search"}</button>
         </form>
         {searchResults && <div className={styles.searchResults}>
-          <strong>{searchResults.observations.length + searchResults.decisions.length + searchResults.timeline.length} matches</strong>
+          <strong>{searchResults.entities.length + searchResults.aliases.length + searchResults.observations.length + searchResults.decisions.length + searchResults.timeline.length + searchResults.commitments.length} matches across memory, decisions, meetings and commitments</strong>
+          {searchResults.entities.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Entity · {item.entity_type}</span><strong>{item.canonical_name}</strong></div>)}
+          {searchResults.aliases.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Alias</span><strong>{item.alias}</strong><small>{item.entity?.canonical_name || "Known entity"}</small></div>)}
           {searchResults.decisions.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Decision</span><strong>{item.title}</strong><small>{item.decision_text}</small></div>)}
           {searchResults.observations.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Observation</span><strong>{item.content}</strong><small>Meeting {item.source_meeting_id} · {secondsLabel(item.evidence_start_seconds)}</small></div>)}
           {searchResults.timeline.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Meeting</span><strong>{item.summary}</strong><small>{dateLabel(item.occurred_at || item.created_at)}</small></div>)}
+          {searchResults.commitments.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Commitment</span><strong>{item.text}</strong><small>{item.assignee || "Unassigned"} · {item.due_date ? dateLabel(item.due_date) : "No due date"}</small></div>)}
         </div>}
       </div>
     </section>}
