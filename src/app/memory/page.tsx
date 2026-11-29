@@ -101,7 +101,6 @@ export default function ExecutiveMemoryPage() {
 
   const activeEntities = useMemo(() => entities.filter((entity) => entity.lifecycle_state === "active"), [entities]);
   const pendingDecisions = decisions.filter((decision) => decision.status === "proposed");
-  const acceptedDecisions = decisions.filter((decision) => decision.status === "accepted");
   const entityNameById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.canonical_name])), [entities]);
 
   const createEntity = async (event: React.FormEvent) => {
