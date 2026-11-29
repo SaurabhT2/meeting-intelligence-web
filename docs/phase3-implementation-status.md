@@ -34,5 +34,6 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 - Displays grounded answer, confidence/abstention status and source citations.
 - Timestamp citations request a short-lived audio URL and open the source at the cited offset.
 - Ask requests now enqueue on the durable local-inference job API and poll for completion; no hosted API-to-PC Ollama connection is assumed.
-- Save-answer and saved-answer browse/delete UI are integrated with the owner-scoped API. Semantic/vector retrieval is provided by the local API worker; end-to-end GPU validation, report builder and unanswered/contradiction analysis UI remain pending.
+- Save-answer and saved-answer browse/delete UI are integrated with the owner-scoped API. Selected-meeting report builder now selects up to 20 completed meetings, queues a structured report through the local worker, displays unresolved questions/contradictions and saves the report with its source meeting IDs. Semantic/vector retrieval is provided by the local API worker; browser/API and end-to-end GPU validation remain pending.
+- Phase 3 branch-scoped non-secret Vercel preview settings are configured. No web preview deployment exists yet; Vercel currently rejects new deployments because the account has exceeded its 100-deployments-per-day API limit. The API preview also still requires the sensitive `SUPABASE_SERVICE_ROLE_KEY` scoped to this branch.
 - CI must pass on the final branch head; browser/API end-to-end testing remains required.
