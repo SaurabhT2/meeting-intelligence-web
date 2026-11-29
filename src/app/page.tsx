@@ -1440,7 +1440,8 @@ export default function Home() {
               <div><strong>{myActionsSummary.open_commitments}</strong><span>Open commitments</span></div>
               <div><strong>{myActionsSummary.overdue}</strong><span>Overdue</span></div>
               <div><strong>{myActionsSummary.due_today}</strong><span>Due today</span></div>
-              <div><strong>{myActionsSummary.due_soon}</strong><span>Due soon</span></div>
+              <div><strong>{myActionsSummary.due_soon}</strong><span>Due within 7 days</span></div>
+              <div><strong>{myActionsSummary.due_later}</strong><span>Due later</span></div>
               <div><strong>{myActionsSummary.pending_approvals}</strong><span>Awaiting approval</span></div>
             </div>
           )}
