@@ -302,8 +302,14 @@ export default function Home() {
     setActionsLoading(true);
     setActionsError("");
     try {
-      const rows = await apiRequest<WorkspaceActionItem[]>("/api/v1/library/actions", token);
-      setActions(rows);
+      const [dashboard, unread] = await Promise.all([
+        apiRequest<MyActionsDashboard>("/api/v1/workflows/my-actions", token),
+        apiRequest<WorkspaceNotification[]>("/api/v1/notifications?status=unread", token),
+      ]);
+      setActions(dashboard.items);
+      setWorkflowApprovals(dashboard.pending_approvals);
+      setMyActionsSummary(dashboard.summary);
+      setNotifications(unread);
     } catch (e) {
       setActionsError(e instanceof Error ? e.message : "Unable to load My Actions.");
     } finally {
