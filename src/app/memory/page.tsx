@@ -167,7 +167,7 @@ export default function ExecutiveMemoryPage() {
   useEffect(() => {
     if (!token) return;
     let active = true;
-    void load().catch(() => { if (active) setError("Unable to load meeting memory."); });
+    void Promise.resolve().then(() => { if (active) void load(); });
     return () => { active = false; };
   }, [token, load]);
 
