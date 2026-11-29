@@ -1,0 +1,282 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ArrowLeft, CalendarDays, CircleAlert, Copy, Link2, LoaderCircle, Save, ShieldCheck, Trash2 } from "lucide-react";
+import Link from "next/link";
+import type { Session } from "@supabase/supabase-js";
+
+import { apiConfigured, apiRequest } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
+
+type Provider = {
+  provider: string;
+  category: string;
+  mode: string;
+  status: string;
+};
+type IntegrationResponse = {
+  providers: Provider[];
+  connections: Array<{ id: string; provider: string; status: string; granted_scopes: string[] }>;
+  webhooks: Webhook[];
+};
+type Webhook = {
+  id: string;
+  name: string;
+  target_url: string;
+  event_types: string[];
+  enabled: boolean;
+  created_at: string;
+};
+type Preferences = {
+  timezone: string;
+  reminders_enabled: boolean;
+  push_enabled: boolean;
+  reminder_lead_days: number[];
+};
+
+export default function IntegrationsPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [data, setData] = useState<IntegrationResponse | null>(null);
+  const [preferences, setPreferences] = useState<Preferences>({
+    timezone: "UTC",
+    reminders_enabled: true,
+    push_enabled: false,
+    reminder_lead_days: [1, 0],
+  });
+  const [name, setName] = useState("Meeting Intelligence webhook");
+  const [targetUrl, setTargetUrl] = useState("");
+  const [eventTypes, setEventTypes] = useState("action.execution_succeeded,approval.granted");
+  const [createdSecret, setCreatedSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+    void supabase.auth.getSession().then(({ data: result }) => setSession(result.session))
+      .finally(() => setAuthReady(true));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const token = session?.access_token ?? null;
+
+  const load = async () => {
+    if (!token) return;
+    setError("");
+    try {
+      const [integrations, savedPreferences] = await Promise.all([
+        apiRequest<IntegrationResponse>("/api/v1/integrations/providers", token),
+        apiRequest<Preferences>("/api/v1/notifications/preferences", token),
+      ]);
+      setData(integrations);
+      setPreferences(savedPreferences);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load integrations.");
+    }
+  };
+
+  useEffect(() => {
+    if (token && apiConfigured) void load();
+    // load is intentionally tied to the authenticated access token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  const savePreferences = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await apiRequest<Preferences>(
+        "/api/v1/notifications/preferences",
+        token,
+        { method: "PUT", body: JSON.stringify(preferences) },
+      );
+      setPreferences(saved);
+      setNotice("Reminder preferences saved.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save preferences.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createWebhook = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !targetUrl.trim()) return;
+    setBusy(true);
+    setError("");
+    setCreatedSecret("");
+    try {
+      const result = await apiRequest<{ subscription: Webhook; secret: string }>(
+        "/api/v1/integrations/webhooks",
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            target_url: targetUrl.trim(),
+            event_types: eventTypes.split(",").map((item) => item.trim()).filter(Boolean),
+          }),
+        },
+      );
+      setCreatedSecret(result.secret);
+      setTargetUrl("");
+      setNotice("Webhook created. Copy its signing secret now; it is shown only once.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create webhook.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteWebhook = async (id: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest<void>(`/api/v1/integrations/webhooks/${encodeURIComponent(id)}`, token, {
+        method: "DELETE",
+      });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to delete webhook.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportCalendar = async () => {
+    if (!token) return;
+    const base = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
+    if (!base) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`${base}/api/v1/calendar/ics`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Calendar export failed.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "meeting-intelligence.ics";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to export calendar.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!authReady) {
+    return <main className="page-shell"><div className="panel"><LoaderCircle className="spin" /> Checking sign-in…</div></main>;
+  }
+  if (!session) {
+    return (
+      <main className="page-shell">
+        <section className="panel">
+          <h1>Integrations</h1>
+          <p>Sign in to configure calendar exports, reminders and webhooks.</p>
+          <Link className="secondary compact" href="/">Return to workspace and sign in</Link>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="page-shell">
+      <header className="panel-heading">
+        <div>
+          <span className="panel-icon violet"><Link2 /></span>
+          <div><h1>Integrations & Notifications</h1><p>Connect Meeting Intelligence to your existing workflow</p></div>
+        </div>
+        <Link className="secondary compact" href="/"><ArrowLeft size={15} /> Workspace</Link>
+      </header>
+
+      {error && <div className="notice recording-notice"><CircleAlert size={16} /> {error}</div>}
+      {notice && <div className="notice"><ShieldCheck size={16} /> {notice}</div>}
+
+      <section className="panel">
+        <div className="panel-heading">
+          <div><span className="panel-icon"><CalendarDays /></span><div><h2>Calendar export</h2><p>Export meeting events and open commitments as an ICS calendar file.</p></div></div>
+          <button className="primary compact" onClick={() => void exportCalendar()} disabled={busy}><CalendarDays size={15} /> Export ICS</button>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading"><div><span className="panel-icon"><Save /></span><div><h2>Due-date reminders</h2><p>In-app reminders are generated every 15 minutes from confirmed commitments.</p></div></div></div>
+        <form className="field-grid" onSubmit={savePreferences}>
+          <div className="field">
+            <label htmlFor="reminder-timezone">Timezone (IANA)</label>
+            <input id="reminder-timezone" value={preferences.timezone} onChange={(event) => setPreferences({ ...preferences, timezone: event.target.value })} placeholder="Asia/Kolkata" />
+          </div>
+          <div className="field">
+            <label htmlFor="reminder-lead-days">Remind before due date (days)</label>
+            <input id="reminder-lead-days" value={preferences.reminder_lead_days.join(", ")} onChange={(event) => setPreferences({ ...preferences, reminder_lead_days: event.target.value.split(",").map((value) => Number(value.trim())).filter((value) => Number.isInteger(value)) })} />
+            <small>Allowed values: 0, 1, 2, 3, 7. Overdue open commitments are reminded daily for up to 30 days.</small>
+          </div>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={preferences.reminders_enabled} onChange={(event) => setPreferences({ ...preferences, reminders_enabled: event.target.checked })} />
+            Enable in-app reminders
+          </label>
+          <p className="muted">Web Push / FCM delivery is not active yet. Notifications appear in My Actions.</p>
+          <button className="primary compact" type="submit" disabled={busy}><Save size={15} /> Save reminder settings</button>
+        </form>
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading"><div><span className="panel-icon"><Link2 /></span><div><h2>Signed webhooks</h2><p>Send signed workflow audit events to an HTTPS endpoint you control.</p></div></div></div>
+        <form className="field-grid" onSubmit={createWebhook}>
+          <div className="field"><label htmlFor="webhook-name">Name</label><input id="webhook-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
+          <div className="field"><label htmlFor="webhook-url">HTTPS endpoint</label><input id="webhook-url" type="url" value={targetUrl} onChange={(event) => setTargetUrl(event.target.value)} placeholder="https://example.com/webhooks/meeting-intelligence" required /></div>
+          <div className="field"><label htmlFor="webhook-events">Events (comma separated)</label><input id="webhook-events" value={eventTypes} onChange={(event) => setEventTypes(event.target.value)} /></div>
+          <button className="primary compact" type="submit" disabled={busy || !targetUrl.startsWith("https://")}><Link2 size={15} /> Create webhook</button>
+        </form>
+        {createdSecret && (
+          <div className="notice">
+            <div><strong>Copy this signing secret now:</strong><code>{createdSecret}</code></div>
+            <button className="secondary compact" onClick={() => void navigator.clipboard.writeText(createdSecret)}><Copy size={14} /> Copy</button>
+          </div>
+        )}
+        <div className="recording-list">
+          {(data?.webhooks || []).map((webhook) => (
+            <article className="saved-answer-row" key={webhook.id}>
+              <div className="recording-file-icon"><Link2 size={18} /></div>
+              <div className="recording-details"><strong>{webhook.name}</strong><p>{webhook.target_url}</p><small>{webhook.event_types.join(", ")}</small></div>
+              <button className="secondary compact" disabled={busy} onClick={() => void deleteWebhook(webhook.id)}><Trash2 size={14} /> Remove</button>
+            </article>
+          ))}
+          {data?.webhooks.length === 0 && <div className="recordings-empty">No webhooks configured.</div>}
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading"><div><span className="panel-icon"><ShieldCheck /></span><div><h2>Provider connections</h2><p>OAuth integrations require provider credentials and explicit account consent.</p></div></div></div>
+        <div className="recording-list">
+          {(data?.providers || []).map((provider) => {
+            const connected = data?.connections.some((connection) => connection.provider === provider.provider && connection.status === "connected");
+            return (
+              <article className="saved-answer-row" key={provider.provider}>
+                <div className="recording-file-icon"><Link2 size={18} /></div>
+                <div className="recording-details"><strong>{provider.provider.replaceAll("_", " ")}</strong><p>{provider.category} · {provider.mode}</p><small>{connected ? "Connected" : provider.status}</small></div>
+                <span className={connected ? "job-state succeeded" : "job-state queued"}>{connected ? "Connected" : "Not connected"}</span>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    </main>
+  );
+}
