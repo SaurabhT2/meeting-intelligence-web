@@ -10,6 +10,8 @@ const field: CSSProperties = { width: "100%", minWidth: 0, border: "1px solid va
 const button: CSSProperties = { border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "9px 12px", fontWeight: 600, cursor: "pointer", background: "var(--panel, #fff)", color: "inherit" };
 const primary: CSSProperties = { ...button, background: "#1f4f91", borderColor: "#1f4f91", color: "#fff" };
 
+type LocationEntity = { id: string; entity_type: "account" | "project"; canonical_name: string };
+
 function getBrowserPosition(highAccuracy: boolean): Promise<{ latitude: number; longitude: number; accuracy: number }> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error("Location is not available in this browser.")); return; }
@@ -38,6 +40,7 @@ export default function LocationsPage() {
   const [timeline, setTimeline] = useState<LocationTravelEvent[]>([]);
   const [entityId, setEntityId] = useState("");
   const [associationType, setAssociationType] = useState<"account" | "project">("account");
+  const [entities, setEntities] = useState<LocationEntity[]>([]);
   const [briefing, setBriefing] = useState<Record<string, unknown> | null>(null);
   const [status, setStatus] = useState("Location is off by default. This page never requests location on load.");
   const [busy, setBusy] = useState(false);
@@ -78,6 +81,16 @@ export default function LocationsPage() {
       .then(setMeetings)
       .catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Unable to load meetings."));
   }, [session, loadPreferences, request]);
+
+  useEffect(() => {
+    if (!session) return;
+    setEntityId("");
+    void request<LocationEntity[]>(
+      "/api/v1/memory/entities?entity_type=" + associationType + "&limit=200",
+    )
+      .then(setEntities)
+      .catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Unable to load accounts and projects."));
+  }, [session, associationType, request]);
 
   async function savePreferences(enabled: boolean, allowExact: boolean) {
     setBusy(true);
@@ -255,8 +268,12 @@ export default function LocationsPage() {
           <strong>{item.boundary.toUpperCase()} · {item.precision}</strong><div style={{ fontSize: 13, color: "var(--muted, #64748b)" }}>{item.venue_label || item.captured_at} · {item.source}</div>
           {item.latitude !== null && item.longitude !== null && <a href={mapUrl(item.latitude, item.longitude)} target="_blank" rel="noreferrer">Open map</a>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            <input style={{ ...field, maxWidth: 360 }} value={entityId} onChange={(event) => setEntityId(event.target.value)} placeholder="Account / project entity UUID" />
             <select style={field} value={associationType} onChange={(event) => setAssociationType(event.target.value as "account" | "project")}><option value="account">Account</option><option value="project">Project</option></select>
+            <select style={field} value={entityId} onChange={(event) => setEntityId(event.target.value)}>
+              <option value="">Choose an {associationType}</option>
+              {entities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}
+            </select>
+            <input style={{ ...field, maxWidth: 360 }} value={entityId} onChange={(event) => setEntityId(event.target.value)} placeholder="Or paste an entity UUID" />
             <button style={button} disabled={!entityId.trim() || busy} onClick={() => void associate(item.id)}>Associate</button>
           </div>
         </article>)}
@@ -271,7 +288,11 @@ export default function LocationsPage() {
 
       <section style={panel}>
         <h2 style={{ margin: 0 }}>Location-aware briefing</h2>
-        <input style={field} value={entityId} onChange={(event) => setEntityId(event.target.value)} placeholder="Existing account / project entity UUID" />
+        <select style={field} value={entityId} onChange={(event) => setEntityId(event.target.value)}>
+          <option value="">Choose an {associationType} for briefing</option>
+          {entities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}
+        </select>
+        <input style={field} value={entityId} onChange={(event) => setEntityId(event.target.value)} placeholder="Or paste an entity UUID" />
         <button style={button} disabled={!preferences?.enabled || !entityId.trim() || busy} onClick={() => void loadBriefing()}>Load briefing context</button>
         {briefing && <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 }}>{JSON.stringify(briefing, null, 2)}</pre>}
       </section>
