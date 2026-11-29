@@ -48,11 +48,6 @@ export default function LocationsPage() {
     return apiRequest<T>(path, session.access_token, init);
   }, [session]);
 
-  const loadPreferences = useCallback(async () => {
-    const value = await request<LocationPreferences>("/api/v1/locations/preferences");
-    setPreferences(value);
-  }, [request]);
-
   const loadMeeting = useCallback(async (id: string) => {
     const clean = id.trim();
     if (!clean) return;
