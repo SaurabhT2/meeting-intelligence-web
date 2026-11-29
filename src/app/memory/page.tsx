@@ -212,6 +212,16 @@ export default function ExecutiveMemoryPage() {
 
   const reviewObservation = async (item: Observation, review_state: "confirmed" | "corrected" | "rejected") => {
     if (!token) return;
+    const selectedEntity = Object.prototype.hasOwnProperty.call(observationEntity, item.id)
+      ? observationEntity[item.id]
+      : item.entity_id || "";
+    const entityPayload = ["confirmed", "corrected"].includes(review_state)
+      ? selectedEntity
+        ? { entity_id: selectedEntity }
+        : item.entity_id
+          ? { clear_entity: true }
+          : {}
+      : {};
     setBusyId(item.id); setError(""); setNotice("");
     try {
       await apiRequest<Observation>(`/api/v1/memory/observations/${item.id}/review`, token, {
@@ -219,11 +229,7 @@ export default function ExecutiveMemoryPage() {
         body: JSON.stringify({
           review_state,
           ...(review_state === "corrected" ? { content: (observationEdits[item.id] || item.content).trim() } : {}),
-          ...(["confirmed", "corrected"].includes(review_state)
-            ? Object.prototype.hasOwnProperty.call(observationEntity, item.id)
-              ? { entity_id: observationEntity[item.id] || null }
-              : item.entity_id ? { entity_id: item.entity_id } : {}
-            : {}),
+          ...entityPayload,
         }),
       });
       setNotice(review_state === "confirmed" ? "Observation confirmed." : review_state === "corrected" ? "Observation correction saved." : "Observation rejected.");
