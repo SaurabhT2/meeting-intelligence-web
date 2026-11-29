@@ -80,11 +80,14 @@ export default function Home() {
   const [assistantScope, setAssistantScope] = useState<"library" | "meeting">("library");
   const [assistantBusy, setAssistantBusy] = useState(false);
   const [assistantError, setAssistantError] = useState("");
+  const [assistantSaveBusy, setAssistantSaveBusy] = useState(false);
+  const [assistantSaved, setAssistantSaved] = useState(false);
   const [assistantResult, setAssistantResult] = useState<{
     answer: string;
     citations: Array<{ evidence_id: string; meeting_id: string; title: string; start_seconds: number | null; end_seconds: number | null; quote: string }>;
     confidence: "high" | "medium" | "low";
     abstained: boolean;
+    prompt_version?: string;
   } | null>(null);
   const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
   const [actionsLoading, setActionsLoading] = useState(false);
@@ -330,6 +333,7 @@ export default function Home() {
     setAssistantBusy(true);
     setAssistantError("");
     setAssistantResult(null);
+    setAssistantSaved(false);
     try {
       const path = assistantScope === "meeting" && meeting
         ? `/api/v1/assistant/meetings/${encodeURIComponent(meeting.meeting_id)}/ask`
@@ -343,6 +347,32 @@ export default function Home() {
       setAssistantError(e instanceof Error ? e.message : "Meeting assistant request failed.");
     } finally {
       setAssistantBusy(false);
+    }
+  };
+
+  const saveAssistantAnswer = async () => {
+    if (!token || !assistantResult || assistantResult.abstained || assistantResult.citations.length === 0) return;
+    setAssistantSaveBusy(true);
+    setAssistantError("");
+    try {
+      const meetingIds = Array.from(new Set(assistantResult.citations.map((citation) => citation.meeting_id)));
+      await apiRequest("/api/v1/assistant/answers", token, {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Saved meeting answer",
+          question: assistantQuestion.trim(),
+          answer: assistantResult.answer,
+          citations: assistantResult.citations,
+          meeting_ids: meetingIds,
+          confidence: assistantResult.confidence,
+          prompt_version: assistantResult.prompt_version,
+        }),
+      });
+      setAssistantSaved(true);
+    } catch (e) {
+      setAssistantError(e instanceof Error ? e.message : "Unable to save this answer.");
+    } finally {
+      setAssistantSaveBusy(false);
     }
   };
 
@@ -1058,6 +1088,11 @@ export default function Home() {
           {assistantResult && <div className="meeting-preview">
             <div className="meeting-title"><Sparkles size={16} /> Answer <span className="meeting-meta">· {assistantResult.confidence} confidence{assistantResult.abstained ? " · insufficient evidence" : ""}</span></div>
             <p>{assistantResult.answer}</p>
+            {assistantResult.citations.length > 0 && <div className="action-row">
+              <button className="secondary compact" type="button" onClick={() => void saveAssistantAnswer()} disabled={assistantSaveBusy || assistantSaved}>
+                {assistantSaveBusy ? "Saving…" : assistantSaved ? "Saved to workspace" : "Save answer"}
+              </button>
+            </div>}
             {assistantResult.citations.length > 0 && <div className="recording-list">{assistantResult.citations.map((citation, index) => <article className="recording-row" key={citation.evidence_id + index}>
               <div className="recording-file-icon"><FileText size={17} /></div>
               <div className="recording-details"><strong>{citation.title}</strong><p>“{citation.quote}”</p><small>{citation.start_seconds === null ? "Transcript evidence" : `Source at ${Math.floor(citation.start_seconds)}s`}</small></div>
