@@ -246,3 +246,5 @@ export type LocationSearchResult = LocationSnapshot & {
 export type LocationTravelEvent = LocationSnapshot & {
   straight_line_distance_from_previous_meters: number | null;
 };
+
+export type LocationMeeting = { id: string; title: string; started_at: string | null; ended_at: string | null; source: string };
