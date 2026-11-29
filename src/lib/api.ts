@@ -127,6 +127,7 @@ export type MyActionsDashboard = {
     overdue: number;
     due_today: number;
     due_soon: number;
+    due_later: number;
     unscheduled: number;
     open_commitments: number;
     pending_approvals: number;
