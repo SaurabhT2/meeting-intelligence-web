@@ -85,7 +85,11 @@ export default function Home() {
   const [globalSearchResults, setGlobalSearchResults] = useState<MeetingSearchResult[]>([]);
   const [globalSearchBusy, setGlobalSearchBusy] = useState(false);
   const [assistantQuestion, setAssistantQuestion] = useState("");
-  const [assistantScope, setAssistantScope] = useState<"library" | "meeting">("library");
+  const [assistantScope, setAssistantScope] = useState<"library" | "meeting" | "selected">("library");
+  const [selectedReportMeetingIds, setSelectedReportMeetingIds] = useState<string[]>([]);
+  const [assistantResultQuestion, setAssistantResultQuestion] = useState("");
+  const [assistantResultTitle, setAssistantResultTitle] = useState("Saved meeting answer");
+  const [assistantResultMeetingIds, setAssistantResultMeetingIds] = useState<string[]>([]);
   const [assistantBusy, setAssistantBusy] = useState(false);
   const [assistantError, setAssistantError] = useState("");
   const [assistantSaveBusy, setAssistantSaveBusy] = useState(false);
@@ -99,6 +103,9 @@ export default function Home() {
     confidence: "high" | "medium" | "low";
     abstained: boolean;
     prompt_version?: string;
+    unanswered_questions?: string[];
+    contradictions?: string[];
+    retrieval_mode?: string;
   } | null>(null);
   const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
   const [actionsLoading, setActionsLoading] = useState(false);
@@ -363,6 +370,18 @@ export default function Home() {
       setAssistantError("Open a meeting first to ask about that meeting.");
       return;
     }
+    if (assistantScope === "selected" && selectedReportMeetingIds.length === 0) {
+      setAssistantError("Select at least one meeting for the report.");
+      return;
+    }
+    if (assistantScope === "selected" && selectedReportMeetingIds.length > 20) {
+      setAssistantError("A report can include at most 20 meetings.");
+      return;
+    }
+    const userQuestion = assistantQuestion.trim();
+    const jobQuestion = assistantScope === "selected"
+      ? `Create a structured, evidence-grounded report across the selected meetings. User focus: ${userQuestion}. Include an executive summary, confirmed decisions, action items and owners/dates, unresolved questions, contradictions or changes in position, and cross-meeting themes. Distinguish proposals from decisions, cite each factual finding, and explicitly state when evidence is missing.`
+      : userQuestion;
     setAssistantBusy(true);
     setAssistantError("");
     setAssistantResult(null);
@@ -371,10 +390,12 @@ export default function Home() {
       const created = await apiRequest<{ job_id: string }>("/api/v1/assistant/jobs", token, {
         method: "POST",
         body: JSON.stringify({
-          question: assistantQuestion.trim(),
+          question: jobQuestion,
           ...(assistantScope === "meeting" && meeting
             ? { meeting_id: meeting.meeting_id }
-            : {}),
+            : assistantScope === "selected"
+              ? { meeting_ids: selectedReportMeetingIds }
+              : {}),
         }),
       });
       let completed = false;
@@ -387,6 +408,9 @@ export default function Home() {
         }>(`/api/v1/assistant/jobs/${encodeURIComponent(created.job_id)}`, token);
         if (state.status === "succeeded" && state.result) {
           setAssistantResult(state.result);
+          setAssistantResultQuestion(userQuestion);
+          setAssistantResultTitle(assistantScope === "selected" ? "Selected-meeting report" : "Saved meeting answer");
+          setAssistantResultMeetingIds(assistantScope === "selected" ? [...selectedReportMeetingIds] : []);
           completed = true;
           break;
         }
@@ -407,17 +431,21 @@ export default function Home() {
     setAssistantSaveBusy(true);
     setAssistantError("");
     try {
-      const meetingIds = Array.from(new Set(assistantResult.citations.map((citation) => citation.meeting_id)));
+      const meetingIds = assistantResultMeetingIds.length > 0
+        ? assistantResultMeetingIds
+        : Array.from(new Set(assistantResult.citations.map((citation) => citation.meeting_id)));
       await apiRequest("/api/v1/assistant/answers", token, {
         method: "POST",
         body: JSON.stringify({
-          title: "Saved meeting answer",
-          question: assistantQuestion.trim(),
+          title: assistantResultTitle,
+          question: assistantResultQuestion || assistantQuestion.trim(),
           answer: assistantResult.answer,
           citations: assistantResult.citations,
           meeting_ids: meetingIds,
           confidence: assistantResult.confidence,
-          prompt_version: assistantResult.prompt_version,
+          prompt_version: assistantResultTitle === "Selected-meeting report"
+            ? "phase3-selected-meeting-report-v1"
+            : assistantResult.prompt_version,
         }),
       });
       setAssistantSaved(true);
@@ -1146,10 +1174,30 @@ export default function Home() {
           <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Ask your meetings</h3><p>Grounded answers with links back to the source transcript and audio.</p></div></div><span className="step-label">PHASE 3 / ASK</span></div>
           <form onSubmit={askMeetings}>
             <div className="form-row">
-              <div className="field"><label htmlFor="assistant-scope">Search scope</label><select id="assistant-scope" value={assistantScope} onChange={e => setAssistantScope(e.target.value as "library" | "meeting")}><option value="library">All my permitted meetings</option><option value="meeting" disabled={!meeting}>Current meeting</option></select></div>
+              <div className="field"><label htmlFor="assistant-scope">Search scope</label><select id="assistant-scope" value={assistantScope} onChange={e => setAssistantScope(e.target.value as "library" | "meeting" | "selected")}><option value="library">All my permitted meetings</option><option value="meeting" disabled={!meeting}>Current meeting</option><option value="selected">Selected meetings — report</option></select></div>
             </div>
-            <div className="field"><label htmlFor="assistant-question">What would you like to know?</label><textarea id="assistant-question" rows={3} value={assistantQuestion} onChange={e => setAssistantQuestion(e.target.value)} placeholder="What decisions did we make about the launch? Who owns the next steps?" /></div>
-            <button className="primary" type="submit" disabled={!apiConfigured || assistantBusy || assistantQuestion.trim().length < 3}>{assistantBusy ? <><LoaderCircle className="spin" size={17} /> Searching your meetings…</> : <><Sparkles size={17} /> Ask meetings</>}</button>
+            {assistantScope === "selected" && <div className="meeting-preview">
+              <div className="meeting-title"><Check size={16} /> Select meetings <span className="meeting-meta">· {selectedReportMeetingIds.length}/20</span></div>
+              <p className="muted">Choose completed meetings to include in the report. Only meetings in your account are available.</p>
+              <div className="recording-list">
+                {recordings.filter(item => item.meeting_id && item.status === "succeeded").map(item => (
+                  <label className="recording-row" key={item.meeting_id}>
+                    <input
+                      type="checkbox"
+                      checked={selectedReportMeetingIds.includes(item.meeting_id!)}
+                      disabled={!selectedReportMeetingIds.includes(item.meeting_id!) && selectedReportMeetingIds.length >= 20}
+                      onChange={event => setSelectedReportMeetingIds(current => event.target.checked
+                        ? [...current, item.meeting_id!]
+                        : current.filter(id => id !== item.meeting_id))}
+                    />
+                    <div className="recording-details"><strong>{item.filename}</strong><small>{new Date(item.created_at).toLocaleDateString()}</small></div>
+                  </label>
+                ))}
+                {recordings.filter(item => item.meeting_id && item.status === "succeeded").length === 0 && <p className="muted">No completed meetings are available yet. Sync or open meetings first.</p>}
+              </div>
+            </div>}
+            <div className="field"><label htmlFor="assistant-question">{assistantScope === "selected" ? "What should the report focus on?" : "What would you like to know?"}</label><textarea id="assistant-question" rows={3} value={assistantQuestion} onChange={e => setAssistantQuestion(e.target.value)} placeholder={assistantScope === "selected" ? "Prepare an executive update for the product launch…" : "What decisions did we make about the launch? Who owns the next steps?"} /></div>
+            <button className="primary" type="submit" disabled={!apiConfigured || assistantBusy || assistantQuestion.trim().length < 3 || (assistantScope === "selected" && selectedReportMeetingIds.length === 0)}>{assistantBusy ? <><LoaderCircle className="spin" size={17} /> {assistantScope === "selected" ? "Preparing report…" : "Searching your meetings…"}</> : <><Sparkles size={17} /> {assistantScope === "selected" ? "Generate report" : "Ask meetings"}</>}</button>
           </form>
           {assistantError && <div className="notice recording-notice"><CircleAlert size={16} /> {assistantError}</div>}
           <div className="meeting-preview">
@@ -1170,11 +1218,13 @@ export default function Home() {
             ))}
           </div>
           {assistantResult && <div className="meeting-preview">
-            <div className="meeting-title"><Sparkles size={16} /> Answer <span className="meeting-meta">· {assistantResult.confidence} confidence{assistantResult.abstained ? " · insufficient evidence" : ""}</span></div>
+            <div className="meeting-title"><Sparkles size={16} /> {assistantResultTitle === "Selected-meeting report" ? "Meeting report" : "Answer"} <span className="meeting-meta">· {assistantResult.confidence} confidence{assistantResult.abstained ? " · insufficient evidence" : ""}{assistantResult.retrieval_mode ? ` · ${assistantResult.retrieval_mode} retrieval` : ""}</span></div>
             <p>{assistantResult.answer}</p>
+            {assistantResult.unanswered_questions && assistantResult.unanswered_questions.length > 0 && <div className="notice recording-notice"><strong>Unresolved questions</strong><ul>{assistantResult.unanswered_questions.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+            {assistantResult.contradictions && assistantResult.contradictions.length > 0 && <div className="notice recording-notice"><strong>Potential contradictions</strong><ul>{assistantResult.contradictions.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
             {assistantResult.citations.length > 0 && <div className="action-row">
               <button className="secondary compact" type="button" onClick={() => void saveAssistantAnswer()} disabled={assistantSaveBusy || assistantSaved}>
-                {assistantSaveBusy ? "Saving…" : assistantSaved ? "Saved to workspace" : "Save answer"}
+                {assistantSaveBusy ? "Saving…" : assistantSaved ? "Saved to workspace" : assistantResultTitle === "Selected-meeting report" ? "Save report" : "Save answer"}
               </button>
             </div>}
             {assistantResult.citations.length > 0 && <div className="recording-list">{assistantResult.citations.map((citation, index) => <article className="recording-row" key={citation.evidence_id + index}>
