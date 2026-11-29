@@ -131,3 +131,13 @@ export type NotesTemplate = {
   is_builtin: boolean;
   created_at: string;
 };
+
+export type WorkspaceHumanNote = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  start_seconds: number | null;
+  body: string;
+  created_at: string;
+  updated_at: string;
+};
