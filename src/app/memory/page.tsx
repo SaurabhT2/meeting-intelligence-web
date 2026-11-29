@@ -31,6 +31,7 @@ type TimelineEntry = {
 type Relationship = {
   id: string; source_entity_id: string; target_entity_id: string; relationship_type: string; provenance: string;
 };
+type DecisionLink = { id: string; newer_decision_id: string; superseded_decision_id: string; change_note: string; created_at: string };
 type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
 type Briefing = {
   generated_at: string;
@@ -63,6 +64,7 @@ export default function ExecutiveMemoryPage() {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [observations, setObservations] = useState<Observation[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [decisionLinks, setDecisionLinks] = useState<DecisionLink[]>([]);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
@@ -96,17 +98,19 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow] = await Promise.all([
+      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
         apiRequest<Decision[]>("/api/v1/memory/decisions?limit=200", token),
         apiRequest<TimelineEntry[]>("/api/v1/memory/timeline?limit=200", token),
         apiRequest<Relationship[]>("/api/v1/memory/relationships?limit=200", token),
         apiRequest<Briefing>("/api/v1/memory/briefing", token).catch(() => null),
+        apiRequest<DecisionLink[]>("/api/v1/memory/decision-links?limit=200", token).catch(() => []),
       ]);
       setEntities(entityRows);
       setObservations(observationRows);
       setDecisions(decisionRows);
+      setDecisionLinks(decisionLinkRows);
       setTimeline(timelineRows);
       setRelationships(relationshipRows);
       setBriefing(briefingRow);
@@ -122,6 +126,7 @@ export default function ExecutiveMemoryPage() {
   const activeEntities = useMemo(() => entities.filter((entity) => entity.lifecycle_state === "active"), [entities]);
   const pendingDecisions = decisions.filter((decision) => decision.status === "proposed");
   const entityNameById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.canonical_name])), [entities]);
+  const decisionTitleById = useMemo(() => new Map(decisions.map((decision) => [decision.id, decision.title])), [decisions]);
 
   const createEntity = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -290,6 +295,8 @@ export default function ExecutiveMemoryPage() {
         <h3>{item.title}</h3><p>{item.decision_text}</p>
         <div className={styles.evidence}>Meeting <code>{item.source_meeting_id || "Not linked"}</code> · {secondsLabel(item.evidence_start_seconds)} · {dateLabel(item.updated_at)}</div>
         {item.entity_id && <div className={styles.evidence}>Context: {entityNameById.get(item.entity_id) || "Linked entity"}</div>}
+        {decisionLinks.filter((link) => link.superseded_decision_id === item.id).map((link) => <div className={styles.evidence} key={link.id}>Superseded by: {decisionTitleById.get(link.newer_decision_id) || link.newer_decision_id} · {link.change_note}</div>)}
+        {decisionLinks.filter((link) => link.newer_decision_id === item.id).map((link) => <div className={styles.evidence} key={link.id}>Supersedes: {decisionTitleById.get(link.superseded_decision_id) || link.superseded_decision_id} · {link.change_note}</div>)}
         {item.status === "proposed" && <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Optional review note" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "accepted")}>Accept</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void updateDecision(item, "rejected")}>Reject</button></div>}
         {item.status === "accepted" && <>
           <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Implementation or supersession reason" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "implemented")}>Mark implemented</button><button className={styles.secondary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "reversed")}>Reverse</button></div>
