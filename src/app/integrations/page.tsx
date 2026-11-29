@@ -53,16 +53,16 @@ export default function IntegrationsPage() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (!supabase) {
-      setAuthReady(true);
-      return;
-    }
-    void supabase.auth.getSession().then(({ data: result }) => setSession(result.session))
-      .finally(() => setAuthReady(true));
+    if (!supabase) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data: result }) => {
+      if (active) { setSession(result.session); setAuthReady(true); }
+    }).catch(() => { if (active) setAuthReady(true); });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
+      setAuthReady(true);
     });
-    return () => listener.subscription.unsubscribe();
+    return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
 
   const token = session?.access_token ?? null;
@@ -83,7 +83,10 @@ export default function IntegrationsPage() {
   }, [token]);
 
   useEffect(() => {
-    if (token && apiConfigured) void load();
+    if (!token || !apiConfigured) return;
+    let active = true;
+    void load().catch(() => { if (active) setError("Unable to load integration settings."); });
+    return () => { active = false; };
   }, [token, load]);
 
   const savePreferences = async (event: React.FormEvent) => {
