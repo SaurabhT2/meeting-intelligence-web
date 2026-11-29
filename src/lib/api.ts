@@ -199,3 +199,50 @@ export type MeetingAudioDownload = {
   url: string;
   expires_in_seconds: number;
 };
+
+
+export type LocationPreferences = {
+  owner_id: string;
+  enabled: boolean;
+  allow_exact: boolean;
+  consent_version: string;
+  updated_at: string;
+};
+
+export type MeetingLocationConsent = {
+  owner_id: string;
+  meeting_id: string;
+  enabled: boolean;
+  allow_exact: boolean;
+  consent_version: string;
+  consented_at: string | null;
+  revoked_at: string | null;
+};
+
+export type LocationSnapshot = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  boundary: "start" | "end";
+  precision: "approximate" | "exact";
+  latitude: number | null;
+  longitude: number | null;
+  venue_label: string | null;
+  captured_at: string;
+  source: "device_location" | "manual";
+  consent_version: string;
+};
+
+export type LocationSearchResult = LocationSnapshot & {
+  meeting_title: string;
+  meeting_started_at: string | null;
+  meeting_ended_at: string | null;
+  entity_id: string | null;
+  entity_name: string | null;
+  association_type: "account" | "project" | null;
+  distance_meters: number | null;
+};
+
+export type LocationTravelEvent = LocationSnapshot & {
+  straight_line_distance_from_previous_meters: number | null;
+};
