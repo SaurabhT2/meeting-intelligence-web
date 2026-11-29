@@ -250,7 +250,7 @@ export default function LocationsPage() {
   }
 
   async function deleteMeetingLocationData() {
-    if (!meetingId.trim() || !window.confirm("Delete this meeting&apos;s location data only?")) return;
+    if (!meetingId.trim() || !window.confirm("Delete this meeting's location data only?")) return;
     setBusy(true);
     try {
       await request("/api/v1/locations/meetings/" + encodeURIComponent(meetingId.trim()), { method: "DELETE" });
