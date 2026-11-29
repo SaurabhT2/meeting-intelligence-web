@@ -2,15 +2,13 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { Session } from "@supabase/supabase-js";
 import Link from "next/link";
-import { apiRequest, type LocationMeeting, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
+import { apiRequest, type LocationMeeting, type MemoryEntity, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
 const panel: CSSProperties = { border: "1px solid var(--border, #d8dee8)", borderRadius: 14, padding: 18, background: "var(--panel, #fff)", display: "grid", gap: 12 };
 const field: CSSProperties = { width: "100%", minWidth: 0, border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "10px 12px", background: "var(--background, #fff)", color: "inherit" };
 const button: CSSProperties = { border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "9px 12px", fontWeight: 600, cursor: "pointer", background: "var(--panel, #fff)", color: "inherit" };
 const primary: CSSProperties = { ...button, background: "#1f4f91", borderColor: "#1f4f91", color: "#fff" };
-
-type LocationEntity = { id: string; entity_type: "account" | "project"; canonical_name: string };
 
 function getBrowserPosition(highAccuracy: boolean): Promise<{ latitude: number; longitude: number; accuracy: number }> {
   return new Promise((resolve, reject) => {
@@ -40,7 +38,7 @@ export default function LocationsPage() {
   const [timeline, setTimeline] = useState<LocationTravelEvent[]>([]);
   const [entityId, setEntityId] = useState("");
   const [associationType, setAssociationType] = useState<"account" | "project">("account");
-  const [entities, setEntities] = useState<LocationEntity[]>([]);
+  const [entities, setEntities] = useState<MemoryEntity[]>([]);
   const [briefing, setBriefing] = useState<Record<string, unknown> | null>(null);
   const [status, setStatus] = useState("Location is off by default. This page never requests location on load.");
   const [busy, setBusy] = useState(false);
