@@ -203,20 +203,6 @@ export default function LocationsPage() {
     }
   }
 
-  async function removeAssociation(snapshotId: string) {
-    if (!entityId.trim()) return;
-    setBusy(true);
-    try {
-      await request(
-        "/api/v1/locations/snapshots/" + encodeURIComponent(snapshotId) +
-          "/associations/" + encodeURIComponent(entityId.trim()),
-        { method: "DELETE" },
-      );
-      setStatus("Location association removed.");
-    } catch (error) { setStatus(error instanceof Error ? error.message : "Unable to remove association."); }
-    finally { setBusy(false); }
-  }
-
   async function loadBriefing() {
     if (!entityId.trim()) return;
     try {
