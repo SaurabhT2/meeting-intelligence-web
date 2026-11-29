@@ -304,7 +304,6 @@ export default function LocationsPage() {
             <input style={{ ...field, maxWidth: 360 }} value={entityId} onChange={(event) => setEntityId(event.target.value)} placeholder="Or paste an entity UUID" />
             <button style={button} disabled={!entityId.trim() || busy} onClick={() => void associate(item.id)}>Associate</button>
             <button style={button} disabled={!entityId.trim() || busy} onClick={() => void removeAssociation(item.id)}>Remove link</button>
-            <button style={button} disabled={!entityId.trim() || busy} onClick={() => void removeAssociation(item.id)}>Unlink</button>
           </div>
         </article>)}
         {snapshots.length === 0 && <p style={{ color: "var(--muted, #64748b)", margin: 0 }}>No location snapshots loaded.</p>}
