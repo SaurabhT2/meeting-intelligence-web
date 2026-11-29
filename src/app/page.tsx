@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem } from "@/lib/api";
+import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes };
@@ -62,6 +62,9 @@ export default function Home() {
   const [recordingsLoading, setRecordingsLoading] = useState(false);
   const [recordingsError, setRecordingsError] = useState("");
   const [recordingFilter, setRecordingFilter] = useState<"all" | "active" | "completed" | "attention">("all");
+  const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [globalSearchResults, setGlobalSearchResults] = useState<MeetingSearchResult[]>([]);
+  const [globalSearchBusy, setGlobalSearchBusy] = useState(false);
   const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
   const [actionsLoading, setActionsLoading] = useState(false);
   const [actionsError, setActionsError] = useState("");
@@ -493,6 +496,22 @@ export default function Home() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [token, activeMeetingId, notesJob]);
 
+  const searchMeetings = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || globalSearchQuery.trim().length < 2) return;
+    setGlobalSearchBusy(true);
+    setError("");
+    try {
+      const query = new URLSearchParams({ query: globalSearchQuery.trim(), limit: "50" });
+      const results = await apiRequest<MeetingSearchResult[]>(`/api/v1/library/search?${query.toString()}`, token);
+      setGlobalSearchResults(results);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Meeting search failed.");
+    } finally {
+      setGlobalSearchBusy(false);
+    }
+  };
+
   const createAction = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !actionMeetingId || !actionText.trim()) return;
@@ -669,6 +688,36 @@ export default function Home() {
             <div><strong>{activeCount}</strong><span>Processing</span></div>
             <div><strong>{attentionCount}</strong><span>Needs attention</span></div>
           </div>
+          <form className="action-row" onSubmit={searchMeetings}>
+            <div className="field">
+              <label htmlFor="global-meeting-search">Search all meetings</label>
+              <input
+                id="global-meeting-search"
+                value={globalSearchQuery}
+                onChange={(e) => setGlobalSearchQuery(e.target.value)}
+                placeholder="Search titles and transcript content"
+              />
+            </div>
+            <button className="secondary compact" type="submit" disabled={globalSearchBusy || globalSearchQuery.trim().length < 2}>
+              {globalSearchBusy ? <LoaderCircle className="spin" size={15} /> : <Search size={15} />} Search
+            </button>
+          </form>
+          {globalSearchResults.length > 0 && (
+            <div className="recording-list">
+              {globalSearchResults.map((result) => (
+                <article className="recording-row" key={result.meeting_id}>
+                  <div className="recording-file-icon"><Search size={17} /></div>
+                  <div className="recording-details">
+                    <strong>{result.title}</strong>
+                    <p>{result.snippet.replace(/<\/?mark>/g, "")}</p>
+                  </div>
+                  <div className="recording-actions">
+                    <button className="secondary compact" onClick={() => void viewTranscript(result.meeting_id)}>Open meeting</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
           <div className="recording-filters" role="group" aria-label="Filter recordings">
             <button className={recordingFilter === "all" ? "selected" : ""} onClick={() => setRecordingFilter("all")}>All</button>
             <button className={recordingFilter === "active" ? "selected" : ""} onClick={() => setRecordingFilter("active")}>Processing</button>
