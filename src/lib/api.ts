@@ -243,7 +243,7 @@ export type LocationSearchResult = {
   venue_label: string | null;
   captured_at: string;
   source: "device_location" | "manual";
-  meeting_title: string;
+  meeting_title: string | null;
   meeting_started_at: string | null;
   meeting_ended_at: string | null;
   entity_id: string | null;
@@ -256,4 +256,4 @@ export type LocationTravelEvent = LocationSnapshot & {
   straight_line_distance_from_previous_meters: number | null;
 };
 
-export type LocationMeeting = { id: string; title: string; started_at: string | null; ended_at: string | null; source: string };
+export type LocationMeeting = { id: string; title: string | null; started_at: string | null; ended_at: string | null; source: string };
