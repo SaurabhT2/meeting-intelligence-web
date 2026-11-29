@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate, type WorkspaceHumanNote, type MeetingIntelligencePreferences } from "@/lib/api";
+import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate, type WorkspaceHumanNote, type MeetingIntelligencePreferences, type MeetingAudioDownload } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
@@ -861,6 +861,23 @@ export default function Home() {
     }
   };
 
+  const downloadMeetingAudio = async () => {
+    if (!token || !meeting) return;
+    setBusy(true);
+    try {
+      const result = await apiRequest<MeetingAudioDownload>(
+        `/api/v1/library/meetings/${meeting.meeting_id}/audio`,
+        token,
+      );
+      window.open(result.url, "_blank", "noopener,noreferrer");
+      setNotesStatus(`Secure audio link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Original audio is not available for download.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveHumanNote = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !meeting || !humanNoteDraft.trim()) return;
@@ -1150,7 +1167,7 @@ export default function Home() {
             </div>
           )}
         </section>
-        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Download original audio</button></div><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
           {editingTranscript ? (
             <div className="field"><label htmlFor="transcript-edit">Edit transcript</label><textarea id="transcript-edit" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} rows={12} /><div className="action-row"><button className="primary compact" onClick={() => void saveTranscript()} disabled={busy || !transcriptDraft.trim()}>Save transcript</button><button className="secondary compact" onClick={() => { setTranscriptDraft(meeting.transcript || ""); setEditingTranscript(false); }}>Cancel</button></div></div>
           ) : (
