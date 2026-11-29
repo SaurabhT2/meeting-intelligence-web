@@ -1,15 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
 
-async function signIn(page: import("@playwright/test").Page) {
+async function signIn(page: Page, request: APIRequestContext) {
   if (!supabaseUrl || !anonKey || !email || !password) {
     test.skip(true, "Authenticated E2E requires E2E_EMAIL and E2E_PASSWORD.");
   }
-  const response = await page.request.post(
+  const response = await request.post(
     \`\${supabaseUrl}/auth/v1/token?grant_type=password\`,
     {
       headers: { apikey: anonKey },
