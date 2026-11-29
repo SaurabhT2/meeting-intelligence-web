@@ -101,7 +101,7 @@ export default function ExecutiveMemoryPage() {
         apiRequest<Decision[]>("/api/v1/memory/decisions?limit=200", token),
         apiRequest<TimelineEntry[]>("/api/v1/memory/timeline?limit=200", token),
         apiRequest<Relationship[]>("/api/v1/memory/relationships?limit=200", token),
-        apiRequest<Briefing>("/api/v1/memory/briefing", token),
+        apiRequest<Briefing>("/api/v1/memory/briefing", token).catch(() => null),
       ]);
       setEntities(entityRows);
       setObservations(observationRows);
