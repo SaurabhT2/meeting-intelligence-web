@@ -87,6 +87,10 @@ export default function Home() {
   const [humanNotes, setHumanNotes] = useState<WorkspaceHumanNote[]>([]);
   const [humanNoteDraft, setHumanNoteDraft] = useState("");
   const [humanNotesBusy, setHumanNotesBusy] = useState(false);
+  const [showFollowUpDraft, setShowFollowUpDraft] = useState(false);
+  const [followUpTone, setFollowUpTone] = useState<"Professional" | "Warm" | "Concise">("Professional");
+  const [followUpSubject, setFollowUpSubject] = useState("");
+  const [followUpBody, setFollowUpBody] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [newTagName, setNewTagName] = useState("");
   const [organizationBusy, setOrganizationBusy] = useState(false);
@@ -769,6 +773,52 @@ export default function Home() {
     }
   };
 
+  const buildFollowUpDraft = (tone: "Professional" | "Warm" | "Concise") => {
+    if (!notes || !meeting) return;
+    const actions = (notes.sections || [])
+      .filter((section) => /action|next|follow/i.test(section.key + " " + section.heading))
+      .flatMap((section) => section.items.map((item) =>
+        `• ${item.text}${item.owner ? ` — Owner: ${item.owner}` : ""}${item.due_date ? ` — Due: ${item.due_date}` : ""}`
+      ));
+    if (actions.length === 0) {
+      actions.push(...notes.action_items.map((item) =>
+        `• ${item.text}${item.owner ? ` — Owner: ${item.owner}` : ""}${item.due_date ? ` — Due: ${item.due_date}` : ""}`
+      ));
+    }
+    const decisions = (notes.sections || [])
+      .filter((section) => /decision/i.test(section.key + " " + section.heading))
+      .flatMap((section) => section.items.map((item) => `• ${item.text}`));
+    const greeting = tone === "Warm"
+      ? "Hi everyone,\n\nThanks for the thoughtful discussion."
+      : tone === "Concise"
+        ? "Hello,\n\nQuick recap from our meeting."
+        : "Hello,\n\nThank you for the discussion.";
+    const parts = [greeting, `Meeting: ${meeting.title}`];
+    if (notes.executive_summary) parts.push(`Summary\n${notes.executive_summary}`);
+    if (decisions.length) parts.push(`Decisions\n${decisions.join("\n")}`);
+    if (actions.length) parts.push(`Actions and follow-ups\n${actions.join("\n")}`);
+    parts.push("Please reply if anything needs correction or clarification.\n\nRegards");
+    setFollowUpSubject(`Follow-up: ${meeting.title}`);
+    setFollowUpBody(parts.join("\n\n"));
+    setShowFollowUpDraft(true);
+  };
+
+  const shareFollowUpDraft = async () => {
+    const text = `${followUpSubject}\n\n${followUpBody}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: followUpSubject, text: followUpBody });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+        setNotesStatus("Draft copied. Review it before sending.");
+      } else {
+        setNotesStatus("Sharing is unavailable in this browser; copy the draft manually.");
+      }
+    } catch (e) {
+      if (e instanceof Error && e.name !== "AbortError") setError(e.message);
+    }
+  };
+
   const saveHumanNote = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !meeting || !humanNoteDraft.trim()) return;
@@ -1112,6 +1162,26 @@ export default function Home() {
             </div>
           ) : (
             <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div>
+          )}
+          <div className="action-row">
+            <button className="secondary compact" onClick={() => buildFollowUpDraft("Professional")}>Draft follow-up email or message</button>
+          </div>
+          {showFollowUpDraft && (
+            <div className="follow-up-draft">
+              <div className="field">
+                <label htmlFor="follow-up-tone">Tone</label>
+                <select id="follow-up-tone" value={followUpTone} onChange={(e) => {
+                  const tone = e.target.value as "Professional" | "Warm" | "Concise";
+                  setFollowUpTone(tone);
+                  buildFollowUpDraft(tone);
+                }}>
+                  <option>Professional</option><option>Warm</option><option>Concise</option>
+                </select>
+              </div>
+              <div className="field"><label htmlFor="follow-up-subject">Subject</label><input id="follow-up-subject" value={followUpSubject} onChange={(e) => setFollowUpSubject(e.target.value)} /></div>
+              <div className="field"><label htmlFor="follow-up-body">Draft — review before sending</label><textarea id="follow-up-body" rows={9} value={followUpBody} onChange={(e) => setFollowUpBody(e.target.value)} /></div>
+              <div className="action-row"><button className="primary compact" onClick={() => void shareFollowUpDraft()}>Share or copy draft</button><button className="secondary compact" onClick={() => setShowFollowUpDraft(false)}>Close</button></div>
+            </div>
           )}
         </section>}
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
