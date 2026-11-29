@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate, type WorkspaceHumanNote } from "@/lib/api";
+import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate, type WorkspaceHumanNote, type MeetingIntelligencePreferences } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
@@ -87,6 +87,8 @@ export default function Home() {
   const [humanNotes, setHumanNotes] = useState<WorkspaceHumanNote[]>([]);
   const [humanNoteDraft, setHumanNoteDraft] = useState("");
   const [humanNotesBusy, setHumanNotesBusy] = useState(false);
+  const [autoGenerateNotes, setAutoGenerateNotes] = useState(false);
+  const [preferencesBusy, setPreferencesBusy] = useState(false);
   const [showFollowUpDraft, setShowFollowUpDraft] = useState(false);
   const [followUpTone, setFollowUpTone] = useState<"Professional" | "Warm" | "Concise">("Professional");
   const [followUpSubject, setFollowUpSubject] = useState("");
@@ -263,6 +265,16 @@ export default function Home() {
             );
           }
         })
+        .catch(() => undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setTimeout(() => {
+      void apiRequest<MeetingIntelligencePreferences>("/api/v1/library/preferences", token)
+        .then((preferences) => setAutoGenerateNotes(preferences.auto_generate_notes))
         .catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -773,6 +785,24 @@ export default function Home() {
     }
   };
 
+  const updateAutoGenerateNotes = async (enabled: boolean) => {
+    if (!token) return;
+    const previous = autoGenerateNotes;
+    setAutoGenerateNotes(enabled);
+    setPreferencesBusy(true);
+    try {
+      await apiRequest<MeetingIntelligencePreferences>("/api/v1/library/preferences", token, {
+        method: "PATCH",
+        body: JSON.stringify({ auto_generate_notes: enabled }),
+      });
+    } catch (e) {
+      setAutoGenerateNotes(previous);
+      setError(e instanceof Error ? e.message : "Unable to update automatic summary preference.");
+    } finally {
+      setPreferencesBusy(false);
+    }
+  };
+
   const buildFollowUpDraft = (tone: "Professional" | "Warm" | "Concise") => {
     if (!notes || !meeting) return;
     const actions = (notes.sections || [])
@@ -946,6 +976,13 @@ export default function Home() {
             {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div><div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
         </div>
+        <section className="panel automation-panel">
+          <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Automatic meeting summaries</h3><p>Optional, opt-in workflow</p></div></div></div>
+          <label className="toggle-row">
+            <span><strong>Generate a summary after transcription</strong><small>Uses your configured notes worker and General meeting template.</small></span>
+            <input type="checkbox" checked={autoGenerateNotes} disabled={preferencesBusy} onChange={(e) => void updateAutoGenerateNotes(e.target.checked)} />
+          </label>
+        </section>
         <section className="panel recordings-panel" id="recordings">
           <div className="panel-heading">
             <div><span className="panel-icon violet"><ListMusic /></span><div><h3>My recordings</h3><p>Track every upload and open its transcript when processing is complete.</p></div></div>
