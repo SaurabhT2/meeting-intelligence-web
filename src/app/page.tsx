@@ -70,6 +70,10 @@ export default function Home() {
   const [recordingsError, setRecordingsError] = useState("");
   const [recordingFilter, setRecordingFilter] = useState<"all" | "active" | "completed" | "attention">("all");
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
+  const [searchFromDate, setSearchFromDate] = useState("");
+  const [searchToDate, setSearchToDate] = useState("");
+  const [searchMeetingId, setSearchMeetingId] = useState("");
+  const [searchSpeaker, setSearchSpeaker] = useState("");
   const [globalSearchResults, setGlobalSearchResults] = useState<MeetingSearchResult[]>([]);
   const [globalSearchBusy, setGlobalSearchBusy] = useState(false);
   const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
@@ -638,6 +642,10 @@ export default function Home() {
     setError("");
     try {
       const query = new URLSearchParams({ query: globalSearchQuery.trim(), limit: "50" });
+      if (searchFromDate) query.set("from_date", searchFromDate);
+      if (searchToDate) query.set("to_date", searchToDate);
+      if (searchMeetingId) query.set("meeting_id", searchMeetingId);
+      if (searchSpeaker.trim()) query.set("speaker_id", searchSpeaker.trim());
       const results = await apiRequest<MeetingSearchResult[]>(`/api/v1/library/search?${query.toString()}`, token);
       setGlobalSearchResults(results);
     } catch (e) {
@@ -1009,6 +1017,12 @@ export default function Home() {
                 onChange={(e) => setGlobalSearchQuery(e.target.value)}
                 placeholder="Search titles and transcript content"
               />
+            </div>
+            <div className="form-row">
+              <div className="field"><label htmlFor="search-from-date">From</label><input id="search-from-date" type="date" value={searchFromDate} onChange={(e) => setSearchFromDate(e.target.value)} /></div>
+              <div className="field"><label htmlFor="search-to-date">To</label><input id="search-to-date" type="date" value={searchToDate} onChange={(e) => setSearchToDate(e.target.value)} /></div>
+              <div className="field"><label htmlFor="search-meeting-id">Meeting</label><select id="search-meeting-id" value={searchMeetingId} onChange={(e) => setSearchMeetingId(e.target.value)}><option value="">All meetings</option>{recordings.filter((item) => item.meeting_id).map((item) => <option key={item.meeting_id} value={item.meeting_id as string}>{item.filename}</option>)}</select></div>
+              <div className="field"><label htmlFor="search-speaker-id">Speaker</label><input id="search-speaker-id" value={searchSpeaker} onChange={(e) => setSearchSpeaker(e.target.value)} placeholder="Name or speaker ID" /></div>
             </div>
             <button className="secondary compact" type="submit" disabled={globalSearchBusy || globalSearchQuery.trim().length < 2}>
               {globalSearchBusy ? <LoaderCircle className="spin" size={15} /> : <Search size={15} />} Search
