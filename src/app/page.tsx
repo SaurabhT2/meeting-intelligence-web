@@ -3,7 +3,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate, type WorkspaceHumanNote, type MeetingIntelligencePreferences, type MeetingAudioDownload } from "@/lib/api";
+import {
+  apiConfigured,
+  apiRequest,
+  type MeetingDetail,
+  type MeetingNotes,
+  type MeetingNotesJob,
+  type TranscriptionJob,
+  type WorkspaceActionItem,
+  type MeetingSearchResult,
+  type MeetingFolder,
+  type MeetingTag,
+  type NotesTemplate,
+  type WorkspaceHumanNote,
+  type MeetingIntelligencePreferences,
+  type MeetingAudioDownload,
+  type MyActionsDashboard,
+  type WorkflowApproval,
+  type WorkspaceNotification,
+} from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
@@ -108,6 +126,9 @@ export default function Home() {
     retrieval_mode?: string;
   } | null>(null);
   const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
+  const [workflowApprovals, setWorkflowApprovals] = useState<WorkflowApproval[]>([]);
+  const [myActionsSummary, setMyActionsSummary] = useState<MyActionsDashboard["summary"] | null>(null);
+  const [notifications, setNotifications] = useState<WorkspaceNotification[]>([]);
   const [actionsLoading, setActionsLoading] = useState(false);
   const [actionsError, setActionsError] = useState("");
   const [actionText, setActionText] = useState("");
