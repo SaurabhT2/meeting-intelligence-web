@@ -84,3 +84,26 @@ export type WorkspaceActionItem = {
   updated_at: string;
   completed_at: string | null;
 };
+
+export type MeetingSearchResult = {
+  meeting_id: string;
+  title: string;
+  snippet: string;
+  rank: number;
+  created_at: string;
+};
+
+export type MeetingFolder = {
+  id: string;
+  owner_id: string;
+  name: string;
+  created_at: string;
+};
+
+export type MeetingTag = {
+  id: string;
+  owner_id: string;
+  name: string;
+  color: string | null;
+  created_at: string;
+};
