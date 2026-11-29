@@ -869,7 +869,7 @@ export default function Home() {
         `/api/v1/library/meetings/${meeting.meeting_id}/audio`,
         token,
       );
-      window.open(result.url, "_blank", "noopener,noreferrer");
+      window.location.assign(result.url);
       setNotesStatus(`Secure audio link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Original audio is not available for download.");
