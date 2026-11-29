@@ -160,6 +160,7 @@ export default function LocationsPage() {
     try {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
+      if (entityId.trim()) params.set("entity_id", entityId.trim());
       const rows = await request<LocationSearchResult[]>("/api/v1/locations/search?" + params.toString());
       setResults(rows);
       setStatus("Location search returned " + rows.length + " results.");
