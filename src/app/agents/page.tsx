@@ -44,16 +44,19 @@ export default function AgentsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!supabase) {
-      setAuthReady(true);
-      return;
-    }
-    void supabase.auth.getSession().then(({ data }) => setSession(data.session))
-      .finally(() => setAuthReady(true));
+    if (!supabase) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active) {
+        setSession(data.session);
+        setAuthReady(true);
+      }
+    }).catch(() => { if (active) setAuthReady(true); });
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
+      setAuthReady(true);
     });
-    return () => data.subscription.unsubscribe();
+    return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
 
   const token = session?.access_token ?? null;
