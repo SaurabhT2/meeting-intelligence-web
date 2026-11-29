@@ -91,6 +91,7 @@ export default function ExecutiveMemoryPage() {
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
+  const [deleteAllBusy, setDeleteAllBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -236,6 +237,18 @@ export default function ExecutiveMemoryPage() {
       await load();
     } catch (e) { setError(message(e)); }
     finally { setBusyId(null); }
+  };
+
+  const deleteAllMemory = async () => {
+    if (!token) return;
+    if (!window.confirm("Permanently delete all Executive Memory entities, aliases, observations, decisions, interaction timelines and ingestion history? Meetings, transcripts and Commitment Ledger items will remain. This cannot be undone.")) return;
+    setDeleteAllBusy(true); setError(""); setNotice("");
+    try {
+      const deleted = await apiRequest<Record<string, number>>("/api/v1/memory", token, { method: "DELETE" });
+      setNotice(`Executive Memory deleted: ${Object.values(deleted).reduce((total, count) => total + count, 0)} records removed.`);
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setDeleteAllBusy(false); }
   };
 
   const exportMemory = async () => {
@@ -409,6 +422,8 @@ export default function ExecutiveMemoryPage() {
           <strong>{item.text}</strong><small>{item.assignee || "Unassigned"} · {item.due_date ? dateLabel(item.due_date) : "No due date"}</small>
         </div>)}
         <small className={styles.generated}>Updated {briefing ? dateLabel(briefing.generated_at) : "when loaded"}</small>
+        <p className={styles.muted}>Privacy controls: export your records or delete derived Executive Memory. Meetings, transcripts and Commitment Ledger items are retained.</p>
+        <div className={styles.reviewActions}><button className={styles.refresh} onClick={() => void exportMemory()} disabled={exportBusy}><Download size={15} /> {exportBusy ? "Exporting…" : "Export JSON"}</button><button className={styles.reject} onClick={() => void deleteAllMemory()} disabled={deleteAllBusy}>{deleteAllBusy ? "Deleting…" : "Delete all Executive Memory"}</button></div>
       </div>
       <div className={styles.panel}>
         <div className={styles.panelHead}><BrainCircuit size={18} /><h2>Search across memory</h2></div>
