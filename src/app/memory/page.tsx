@@ -82,6 +82,7 @@ export default function ExecutiveMemoryPage() {
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
+  const [briefingPeriod, setBriefingPeriod] = useState<"day" | "week">("week");
   const [prepContext, setPrepContext] = useState<MeetingPrep | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
@@ -124,7 +125,7 @@ export default function ExecutiveMemoryPage() {
         apiRequest<Decision[]>("/api/v1/memory/decisions?limit=200", token),
         apiRequest<TimelineEntry[]>("/api/v1/memory/timeline?limit=200", token),
         apiRequest<Relationship[]>("/api/v1/memory/relationships?limit=200", token),
-        apiRequest<Briefing>("/api/v1/memory/briefing", token).catch(() => null),
+        apiRequest<Briefing>(`/api/v1/memory/briefing?period=${briefingPeriod}`, token).catch(() => null),
         apiRequest<DecisionLink[]>("/api/v1/memory/decision-links?limit=200", token).catch(() => []),
         apiRequest<IngestionRun[]>("/api/v1/memory/ingestion-runs?limit=100", token).catch(() => []),
       ]);
@@ -142,7 +143,7 @@ export default function ExecutiveMemoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, briefingPeriod]);
 
   useEffect(() => { if (token) void load(); }, [token, load]);
 
@@ -218,7 +219,7 @@ export default function ExecutiveMemoryPage() {
           ...(["confirmed", "corrected"].includes(review_state) && observationEntity[item.id] ? { entity_id: observationEntity[item.id] } : {}),
         }),
       });
-      setNotice(review_state === "confirmed" ? "Observation confirmed." : "Observation rejected.");
+      setNotice(review_state === "confirmed" ? "Observation confirmed." : review_state === "corrected" ? "Observation correction saved." : "Observation rejected.");
       await load();
     } catch (e) { setError(message(e)); }
     finally { setBusyId(null); }
@@ -321,6 +322,19 @@ export default function ExecutiveMemoryPage() {
     finally { setSearchBusy(false); }
   };
 
+  const deleteMemoryRecord = async (kind: "observation" | "decision", id: string) => {
+    if (!token) return;
+    const label = kind === "observation" ? "memory observation" : "decision and its revision history";
+    if (!window.confirm(`Permanently delete this ${label}? This cannot be undone.`)) return;
+    setBusyId(id); setError(""); setNotice("");
+    try {
+      await apiRequest<void>(`/api/v1/memory/${kind === "observation" ? "observations" : "decisions"}/${id}`, token, { method: "DELETE" });
+      setNotice(`${kind === "observation" ? "Observation" : "Decision"} deleted.`);
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
   const updateDecision = async (item: Decision, status: "accepted" | "rejected" | "implemented" | "reversed") => {
     if (!token) return;
     setBusyId(item.id); setError(""); setNotice("");
@@ -370,7 +384,7 @@ export default function ExecutiveMemoryPage() {
     </div>}
     {tab === "overview" && <section className={styles.grid}>
       <div className={styles.panel}>
-        <div className={styles.panelHead}><Clock3 size={18} /><h2>Executive briefing</h2></div>
+        <div className={styles.panelHead}><Clock3 size={18} /><h2>Executive briefing</h2><select className={styles.periodSelect} aria-label="Briefing period" value={briefingPeriod} onChange={(e) => setBriefingPeriod(e.target.value as "day" | "week")}><option value="day">Today</option><option value="week">This week</option></select></div>
         <p className={styles.muted}>A current view of unresolved work across your meetings.</p>
         <div className={styles.briefingMetrics}>
           <span><strong>{briefing?.summary.open_commitments ?? 0}</strong> open commitments</span>
@@ -419,6 +433,7 @@ export default function ExecutiveMemoryPage() {
         <div className={styles.reviewActions}><select value={decisionEntitySelection[item.id] ?? item.entity_id ?? ""} onChange={(e) => setDecisionEntitySelection((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">Link to a person, account or project…</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.entity_type}: {entity.canonical_name}</option>)}</select><button className={styles.secondary} disabled={busyId === item.id || !decisionEntitySelection[item.id] || decisionEntitySelection[item.id] === item.entity_id} onClick={() => void linkDecisionEntity(item)}>Link entity</button></div>
         {decisionLinks.filter((link) => link.superseded_decision_id === item.id).map((link) => <div className={styles.evidence} key={link.id}>Superseded by: {decisionTitleById.get(link.newer_decision_id) || link.newer_decision_id} · {link.change_note}</div>)}
         {decisionLinks.filter((link) => link.newer_decision_id === item.id).map((link) => <div className={styles.evidence} key={link.id}>Supersedes: {decisionTitleById.get(link.superseded_decision_id) || link.superseded_decision_id} · {link.change_note}</div>)}
+        <div className={styles.reviewActions}><button className={styles.reject} disabled={busyId === item.id} onClick={() => void deleteMemoryRecord("decision", item.id)}>Delete decision & history</button></div>
         {item.status === "proposed" && <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Optional review note" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "accepted")}>Accept</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void updateDecision(item, "rejected")}>Reject</button></div>}
         {item.status === "accepted" && <>
           <div className={styles.reviewActions}><input value={decisionNotes[item.id] || ""} onChange={(e) => setDecisionNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Implementation or supersession reason" /><button className={styles.primary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "implemented")}>Mark implemented</button><button className={styles.secondary} disabled={busyId === item.id} onClick={() => void updateDecision(item, "reversed")}>Reverse</button></div>
@@ -433,7 +448,7 @@ export default function ExecutiveMemoryPage() {
         <div className={styles.cardTop}><span className={styles.pill}>{item.observation_type.replaceAll("_", " ")}</span><span className={styles.revision}>{dateLabel(item.created_at)}</span></div>
         <textarea className={styles.reviewText} value={observationEdits[item.id] ?? item.content} onChange={(e) => setObservationEdits((current) => ({ ...current, [item.id]: e.target.value }))} rows={3} />
         <div className={styles.evidence}>Meeting <code>{item.source_meeting_id}</code> · {secondsLabel(item.evidence_start_seconds)} · {item.extraction_model || "Model unavailable"}</div>
-        <div className={styles.reviewActions}><select value={observationEntity[item.id] || ""} onChange={(e) => setObservationEntity((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">No entity link</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.entity_type}: {entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "confirmed")}>Confirm</button><button className={styles.secondary} disabled={busyId === item.id || !(observationEdits[item.id] || item.content).trim()} onClick={() => void reviewObservation(item, "corrected")}>Save correction</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "rejected")}>Reject</button></div>
+        <div className={styles.reviewActions}><select value={observationEntity[item.id] || ""} onChange={(e) => setObservationEntity((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">No entity link</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.entity_type}: {entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "confirmed")}>Confirm</button><button className={styles.secondary} disabled={busyId === item.id || !(observationEdits[item.id] || item.content).trim()} onClick={() => void reviewObservation(item, "corrected")}>Save correction</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "rejected")}>Reject</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void deleteMemoryRecord("observation", item.id)}>Delete</button></div>
       </article>)}</div>}
     </section>}
     {tab === "entities" && <section className={styles.section}>
