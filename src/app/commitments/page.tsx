@@ -50,7 +50,10 @@ export default function CommitmentsPage() {
   const [closeEvidence, setCloseEvidence] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!supabase) { setAuthReady(true); return; }
+    if (!supabase) {
+      queueMicrotask(() => setAuthReady(true));
+      return;
+    }
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (active) { setSession(data.session); setAuthReady(true); }
@@ -61,7 +64,6 @@ export default function CommitmentsPage() {
     });
     return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
-
   const token = session?.access_token;
   const ownerId = session?.user.id;
 
