@@ -141,3 +141,10 @@ export type WorkspaceHumanNote = {
   created_at: string;
   updated_at: string;
 };
+
+export type MeetingIntelligencePreferences = {
+  owner_id: string;
+  auto_generate_notes: boolean;
+  default_template_id: string | null;
+  updated_at: string;
+};
