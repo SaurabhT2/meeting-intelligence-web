@@ -187,6 +187,22 @@ export default function LocationsPage() {
     finally { setBusy(false); }
   }
 
+  async function removeAssociation(snapshotId: string) {
+    if (!entityId.trim()) return;
+    setBusy(true);
+    try {
+      await request(
+        "/api/v1/locations/snapshots/" + encodeURIComponent(snapshotId) + "/associations/" + encodeURIComponent(entityId.trim()),
+        { method: "DELETE" },
+      );
+      setStatus("Location association removed.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Unable to remove association.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function loadBriefing() {
     if (!entityId.trim()) return;
     try {
@@ -273,6 +289,7 @@ export default function LocationsPage() {
             </select>
             <input style={{ ...field, maxWidth: 360 }} value={entityId} onChange={(event) => setEntityId(event.target.value)} placeholder="Or paste an entity UUID" />
             <button style={button} disabled={!entityId.trim() || busy} onClick={() => void associate(item.id)}>Associate</button>
+            <button style={button} disabled={!entityId.trim() || busy} onClick={() => void removeAssociation(item.id)}>Unlink</button>
           </div>
         </article>)}
         {snapshots.length === 0 && <p style={{ color: "var(--muted, #64748b)", margin: 0 }}>No location snapshots loaded.</p>}
