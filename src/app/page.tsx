@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate } from "@/lib/api";
+import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag, type NotesTemplate, type WorkspaceHumanNote } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
@@ -84,6 +84,9 @@ export default function Home() {
   const [tags, setTags] = useState<MeetingTag[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [meetingTags, setMeetingTags] = useState<MeetingTag[]>([]);
+  const [humanNotes, setHumanNotes] = useState<WorkspaceHumanNote[]>([]);
+  const [humanNoteDraft, setHumanNoteDraft] = useState("");
+  const [humanNotesBusy, setHumanNotesBusy] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [newTagName, setNewTagName] = useState("");
   const [organizationBusy, setOrganizationBusy] = useState(false);
@@ -373,6 +376,11 @@ export default function Home() {
       ]);
       setSelectedFolderId(folderInfo.folder_id);
       setMeetingTags(assignedTags);
+      const savedHumanNotes = await apiRequest<WorkspaceHumanNote[]>(
+        `/api/v1/library/meetings/${result.meeting_id}/human-notes`,
+        token,
+      ).catch(() => []);
+      setHumanNotes(savedHumanNotes);
       try {
         const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${result.meeting_id}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
         setNotes(saved.notes);
@@ -761,6 +769,28 @@ export default function Home() {
     }
   };
 
+  const saveHumanNote = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !meeting || !humanNoteDraft.trim()) return;
+    setHumanNotesBusy(true);
+    try {
+      const saved = await apiRequest<WorkspaceHumanNote>(
+        `/api/v1/library/meetings/${meeting.meeting_id}/human-notes`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({ body: humanNoteDraft.trim(), start_seconds: null }),
+        },
+      );
+      setHumanNotes((current) => [...current, saved]);
+      setHumanNoteDraft("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save meeting note.");
+    } finally {
+      setHumanNotesBusy(false);
+    }
+  };
+
   const saveTranscript = async () => {
     if (!token || !meeting || !transcriptDraft.trim()) return;
     setBusy(true);
@@ -1066,6 +1096,14 @@ export default function Home() {
             <div className="field"><label htmlFor="new-template-sections">Sections</label><input id="new-template-sections" value={newTemplateSections} onChange={(e) => setNewTemplateSections(e.target.value)} placeholder="Key points, Decisions, Risks" /></div>
             <button className="secondary compact" type="submit" disabled={busy || !newTemplateName.trim() || !newTemplatePrompt.trim()}>Create template</button>
           </form>
+          <section className="notes-panel">
+            <h4>My notes</h4>
+            <form className="action-row" onSubmit={saveHumanNote}>
+              <div className="field"><label htmlFor="human-note">Personal meeting note</label><textarea id="human-note" value={humanNoteDraft} onChange={(e) => setHumanNoteDraft(e.target.value)} rows={3} placeholder="Capture your own observations or follow-ups." /></div>
+              <button className="secondary compact" type="submit" disabled={humanNotesBusy || !humanNoteDraft.trim()}>{humanNotesBusy ? "Saving…" : "Save note"}</button>
+            </form>
+            {humanNotes.map((note) => <p key={note.id} className="notes-summary">{note.body}</p>)}
+          </section>
           <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your local PC agent is processing this request. You can continue using Android or web.</p></div>}</section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>{notesTemplates.find((item) => item.id === selectedNotesTemplateId)?.name || "AI-generated meeting intelligence"}</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
           {notes.sections && notes.sections.length > 0 ? (
