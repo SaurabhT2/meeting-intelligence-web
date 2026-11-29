@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { apiRequest, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
+import { apiRequest, type LocationMeeting, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
 const panel: CSSProperties = { border: "1px solid var(--border, #d8dee8)", borderRadius: 14, padding: 18, background: "var(--panel, #fff)", display: "grid", gap: 12 };
@@ -28,6 +28,7 @@ export default function LocationsPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [preferences, setPreferences] = useState<LocationPreferences | null>(null);
   const [meetingId, setMeetingId] = useState("");
+  const [meetings, setMeetings] = useState<LocationMeeting[]>([]);
   const [consent, setConsent] = useState<MeetingLocationConsent | null>(null);
   const [venue, setVenue] = useState("");
   const [snapshots, setSnapshots] = useState<LocationSnapshot[]>([]);
@@ -72,7 +73,10 @@ export default function LocationsPage() {
   useEffect(() => {
     if (!session) return;
     void loadPreferences().catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Unable to load preferences."));
-  }, [session, loadPreferences]);
+    void request<LocationMeeting[]>("/api/v1/locations/meetings?limit=100")
+      .then(setMeetings)
+      .catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Unable to load meetings."));
+  }, [session, loadPreferences, request]);
 
   async function savePreferences(enabled: boolean, allowExact: boolean) {
     setBusy(true);
@@ -229,7 +233,8 @@ export default function LocationsPage() {
 
       <section style={panel}>
         <h2 style={{ margin: 0 }}>Meeting location</h2>
-        <input style={field} value={meetingId} onChange={(event) => setMeetingId(event.target.value)} placeholder="Existing meeting UUID" />
+        <select style={field} value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setConsent(null); setSnapshots([]); }}><option value="">Choose an existing meeting</option>{meetings.map((meeting) => <option key={meeting.id} value={meeting.id}>{meeting.title || "Untitled meeting"} · {meeting.started_at || meeting.id}</option>)}</select>
+        <input style={field} value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setConsent(null); setSnapshots([]); }} placeholder="Or paste a meeting UUID" />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button style={button} disabled={!meetingId.trim() || busy} onClick={() => void loadMeeting(meetingId)}>Load meeting</button>
           <label><input type="checkbox" checked={consent?.enabled ?? false} disabled={!preferences?.enabled || !meetingId.trim() || busy} onChange={(event) => void saveMeetingConsent(event.target.checked, false)} /> I consent to location tagging for this meeting</label>
