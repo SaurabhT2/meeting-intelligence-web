@@ -1157,8 +1157,8 @@ export default function Home() {
             {savedAnswersError && <div className="notice recording-notice"><CircleAlert size={16} /> {savedAnswersError}</div>}
             {!savedAnswersLoading && savedAnswers.length === 0 && <p className="muted">Saved answers will appear here for quick reference.</p>}
             {savedAnswers.map((item) => (
-              <div className="recording-row" key={item.id}>
-                <div className="recording-main">
+              <div className="saved-answer-row" key={item.id}>
+                <div className="saved-answer-main">
                   <strong>{item.title}</strong>
                   <p className="muted">{item.question}</p>
                   <p>{item.answer}</p>
@@ -1344,7 +1344,7 @@ export default function Home() {
           ) : (
             <div className="recording-list">
               {actions.map((item) => (
-                <article className="recording-row" key={item.id}>
+                <article className="saved-answer-row" key={item.id}>
                   <div className="recording-file-icon"><Check size={18} /></div>
                   <div className="recording-details">
                     <div className="recording-title"><strong>{item.text}</strong><span className={`job-state ${item.status}`}>{item.status}</span></div>
