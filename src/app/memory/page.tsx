@@ -32,6 +32,7 @@ type Relationship = {
   id: string; source_entity_id: string; target_entity_id: string; relationship_type: string; provenance: string;
 };
 type DecisionLink = { id: string; newer_decision_id: string; superseded_decision_id: string; change_note: string; created_at: string };
+type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
 type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
 type Briefing = {
   generated_at: string;
@@ -65,6 +66,7 @@ export default function ExecutiveMemoryPage() {
   const [observations, setObservations] = useState<Observation[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [decisionLinks, setDecisionLinks] = useState<DecisionLink[]>([]);
+  const [ingestionRuns, setIngestionRuns] = useState<IngestionRun[]>([]);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
@@ -98,7 +100,7 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows] = await Promise.all([
+      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
         apiRequest<Decision[]>("/api/v1/memory/decisions?limit=200", token),
@@ -106,11 +108,13 @@ export default function ExecutiveMemoryPage() {
         apiRequest<Relationship[]>("/api/v1/memory/relationships?limit=200", token),
         apiRequest<Briefing>("/api/v1/memory/briefing", token).catch(() => null),
         apiRequest<DecisionLink[]>("/api/v1/memory/decision-links?limit=200", token).catch(() => []),
+        apiRequest<IngestionRun[]>("/api/v1/memory/ingestion-runs?limit=100", token).catch(() => []),
       ]);
       setEntities(entityRows);
       setObservations(observationRows);
       setDecisions(decisionRows);
       setDecisionLinks(decisionLinkRows);
+      setIngestionRuns(ingestionRunRows);
       setTimeline(timelineRows);
       setRelationships(relationshipRows);
       setBriefing(briefingRow);
@@ -167,6 +171,21 @@ export default function ExecutiveMemoryPage() {
         }),
       });
       setNotice(review_state === "confirmed" ? "Observation confirmed." : "Observation rejected.");
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const retryIngestion = async (run: IngestionRun) => {
+    if (!token) return;
+    setBusyId(run.id); setError(""); setNotice("");
+    try {
+      await apiRequest(
+        `/api/v1/memory/ingestion-runs/${run.id}/retry`,
+        token,
+        { method: "POST" },
+      );
+      setNotice("Memory ingestion retry completed.");
       await load();
     } catch (e) { setError(message(e)); }
     finally { setBusyId(null); }
@@ -287,6 +306,17 @@ export default function ExecutiveMemoryPage() {
           {searchResults.timeline.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Meeting</span><strong>{item.summary}</strong><small>{dateLabel(item.occurred_at || item.created_at)}</small></div>)}
         </div>}
       </div>
+    </section>}
+    {tab === "overview" && <section className={styles.panel}>
+      <div className={styles.panelHead}><RefreshCw size={18} /><h2>Ingestion health & recovery</h2></div>
+      <p className={styles.muted}>Failed memory ingestions are retained and can be retried safely from their original meeting artifact.</p>
+      {ingestionRuns.filter((run) => run.status === "failed").length === 0
+        ? <div className={styles.empty}>No failed memory ingestion runs.</div>
+        : ingestionRuns.filter((run) => run.status === "failed").map((run) => <div className={styles.briefingItem} key={run.id}>
+          <strong>Meeting {run.meeting_id}</strong>
+          <small>Attempt {run.attempt_count} · {run.error_code || "Ingestion failed"} · {dateLabel(run.updated_at)}</small>
+          <button className={styles.secondary} disabled={busyId === run.id} onClick={() => void retryIngestion(run)}>Retry ingestion</button>
+        </div>)}
     </section>}
     {tab === "decisions" && <section className={styles.section}>
       <div className={styles.sectionHead}><div><h2>Decision ledger</h2><p>Review proposed decisions and preserve every change as a new revision.</p></div><span>{decisions.length} decisions</span></div>
