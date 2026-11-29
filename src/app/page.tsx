@@ -1163,6 +1163,7 @@ export default function Home() {
         <a className="nav-item" href="#recordings"><ListMusic size={17} /> My recordings</a>
         <a className="nav-item" href="#upload"><Headphones size={17} /> Transcribe</a>
         <a className="nav-item" href="#ask"><Sparkles size={17} /> Ask meetings</a>
+        <a className="nav-item" href="/commitments"><Check size={17} /> Commitment ledger</a>
         <div className="sidebar-bottom"><div className="secure-label"><ShieldCheck size={15} /> Private workspace</div><div className="user-row"><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div><div className="user-meta"><strong>{session.user.email}</strong><span>Personal account</span></div><button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={16} /></button></div></div>
       </aside>
       <section className="main-panel" id="top">
