@@ -86,7 +86,10 @@ export default function LocationsPage() {
       });
       setPreferences(value);
       if (!enabled) { setConsent(null); setStatus("Global location disabled. Meeting consents were revoked; stored data was retained."); }
-      else setStatus("Global location enabled. Each meeting still needs separate consent.");
+      else {
+        if (!allowExact) setConsent((current) => current ? { ...current, allow_exact: false } : current);
+        setStatus("Global location enabled. Each meeting still needs separate consent.");
+      }
     } catch (error) { setStatus(error instanceof Error ? error.message : "Unable to update preferences."); }
     finally { setBusy(false); }
   }
