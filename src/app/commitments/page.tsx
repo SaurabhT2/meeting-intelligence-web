@@ -136,7 +136,7 @@ export default function CommitmentsPage() {
   };
 
   if (!authReady) return <main className={styles.center}><LoaderCircle className={styles.spin} /> Checking your session…</main>;
-  if (!session) return <main className={styles.center}><section className={styles.authCard}><ShieldCheck size={28} /><h1>Sign in to view your ledger</h1><p>Your commitments are private and tied to your Meeting Workspace account.</p><Link href="/" className={styles.primaryLink}>Go to sign in</Link></section></main>;
+  if (!session) return <main className={styles.center}><section className={styles.authCard}><ShieldCheck size={28} /><h1>Sign in to view your ledger</h1><p>Your commitments are private and tied to your Meeting Workspace account.</p>{!isSupabaseConfigured && <p className={styles.authWarning}>Supabase authentication is not configured in this environment.</p>}<Link href="/" className={styles.primaryLink}>Go to sign in</Link></section></main>;
 
   return <main className={styles.page}>
     <header className={styles.header}>
