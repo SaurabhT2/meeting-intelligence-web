@@ -273,7 +273,7 @@ export default function LocationsPage() {
         <h2 style={{ margin: 0 }}>Privacy and consent</h2>
         <label><input type="checkbox" checked={preferences?.enabled ?? false} disabled={busy} onChange={(event) => void savePreferences(event.target.checked, false)} /> Enable location tagging (off by default)</label>
         <label style={{ opacity: preferences?.enabled ? 1 : 0.5 }}><input type="checkbox" checked={preferences?.allow_exact ?? false} disabled={busy || !preferences?.enabled} onChange={(event) => void savePreferences(true, event.target.checked)} /> Allow exact precision globally (separate opt-in)</label>
-        <p style={{ margin: 0, fontSize: 13, color: "var(--muted, #64748b)" }}>No location permission is requested on page load. Browser location is requested only after an explicit snapshot action. No background tracking or geofencing.</p>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--muted, #64748b)" }}>After global and per-meeting consent, snapshots are saved to your authenticated private workspace. No location permission is requested on page load; browser location is requested only after an explicit snapshot action. No background tracking or geofencing.</p>
       </section>
 
       <section style={panel}>
