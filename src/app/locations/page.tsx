@@ -74,11 +74,19 @@ export default function LocationsPage() {
 
   useEffect(() => {
     if (!session) return;
-    void loadPreferences().catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Unable to load preferences."));
-    void request<LocationMeeting[]>("/api/v1/locations/meetings?limit=100")
-      .then(setMeetings)
-      .catch((error: unknown) => setStatus(error instanceof Error ? error.message : "Unable to load meetings."));
-  }, [session, loadPreferences, request]);
+    let active = true;
+    void Promise.all([
+      request<LocationPreferences>("/api/v1/locations/preferences"),
+      request<LocationMeeting[]>("/api/v1/locations/meetings?limit=100"),
+    ]).then(([nextPreferences, nextMeetings]) => {
+      if (!active) return;
+      setPreferences(nextPreferences);
+      setMeetings(nextMeetings);
+    }).catch((error: unknown) => {
+      if (active) setStatus(error instanceof Error ? error.message : "Unable to load location workspace.");
+    });
+    return () => { active = false; };
+  }, [session, request]);
 
   useEffect(() => {
     if (!session) return;
