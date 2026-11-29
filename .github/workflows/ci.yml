@@ -15,7 +15,7 @@ concurrency:
 jobs:
   quality-and-browser-acceptance:
     name: Web quality and browser acceptance
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Check out Web application
@@ -44,7 +44,7 @@ jobs:
           NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
 
       - name: Install Chromium for browser acceptance tests
-        run: npx playwright install chromium
+        run: npx playwright install --with-deps chromium
 
       - name: Browser functional acceptance
         run: npm run test:e2e
