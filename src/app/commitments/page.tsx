@@ -50,17 +50,23 @@ export default function CommitmentsPage() {
   const [closeEvidence, setCloseEvidence] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!supabase) { setAuthReady(true); return; }
-    void supabase.auth.getSession().then(({ data }) => setSession(data.session)).finally(() => setAuthReady(true));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => data.subscription.unsubscribe();
+    if (!supabase) return;
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active) { setSession(data.session); setAuthReady(true); }
+    }).catch(() => { if (active) setAuthReady(true); });
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      setAuthReady(true);
+    });
+    return () => { active = false; data.subscription.unsubscribe(); };
   }, []);
 
   const token = session?.access_token;
   const ownerId = session?.user.id;
 
   useEffect(() => {
-    if (!supabase || !ownerId) { setMeetings([]); return; }
+    if (!supabase || !ownerId) return;
     let active = true;
     void supabase.from("meetings").select("id,title,created_at")
       .eq("owner_id", ownerId).order("created_at", { ascending: false }).limit(100)
@@ -81,7 +87,12 @@ export default function CommitmentsPage() {
     finally { setLoading(false); }
   }, [token]);
 
-  useEffect(() => { if (token) void load(); }, [token, load]);
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    void load().catch(() => { if (active) setError("Unable to load commitments."); });
+    return () => { active = false; };
+  }, [token, load]);
 
   const visible = useMemo(() => items.filter((item) => {
     if (filter === "suggested") return item.review_state === "suggested";
