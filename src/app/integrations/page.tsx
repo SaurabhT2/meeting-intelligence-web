@@ -261,7 +261,7 @@ export default function IntegrationsPage() {
       </section>
 
       <section className="panel">
-        <div className="panel-heading"><div><span className="panel-icon"><ShieldCheck /></span><div><h2>Provider connections</h2><p>OAuth integrations require provider credentials and explicit account consent.</p></div></div></div>
+        <div className="panel-heading"><div><span className="panel-icon"><ShieldCheck /></span><div><h2>Provider connections</h2><p>Provider directory only: provider-specific OAuth adapters and account connection flows are still outstanding.</p></div></div></div>
         <div className="recording-list">
           {(data?.providers || []).map((provider) => {
             const connected = data?.connections.some((connection) => connection.provider === provider.provider && connection.status === "connected");
