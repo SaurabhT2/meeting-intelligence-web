@@ -212,7 +212,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!token) return;
-    void loadActions();
+    const timer = window.setTimeout(() => void loadActions(), 0);
+    return () => window.clearTimeout(timer);
   }, [token, loadActions]);
 
   const hasActiveRecordings = recordings.some((recording) =>
