@@ -23,6 +23,18 @@ export type MeetingNotes = {
   action_items: Array<{ text: string; owner?: string | null; due_date?: string | null; status: string; start_seconds?: number | null }>;
   open_questions: Array<{ text: string; start_seconds?: number | null }>;
   participants: string[];
+  sections?: Array<{
+    key: string;
+    heading: string;
+    items: Array<{
+      text: string;
+      start_seconds?: number | null;
+      owner?: string | null;
+      due_date?: string | null;
+      rationale?: string | null;
+      status?: string | null;
+    }>;
+  }>;
 };
 
 export type MeetingNotesJob = {
@@ -32,6 +44,7 @@ export type MeetingNotesJob = {
   artifact_id: string | null;
   generated_by: string | null;
   error_code: string | null;
+  template_id?: string | null;
 };
 
 export type TranscriptionJob = {
@@ -105,5 +118,16 @@ export type MeetingTag = {
   owner_id: string;
   name: string;
   color: string | null;
+  created_at: string;
+};
+
+export type NotesTemplate = {
+  id: string;
+  owner_id: string | null;
+  name: string;
+  description: string;
+  prompt: string;
+  sections: Array<{ key: string; heading: string }>;
+  is_builtin: boolean;
   created_at: string;
 };
