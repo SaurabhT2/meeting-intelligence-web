@@ -257,3 +257,5 @@ export type LocationTravelEvent = LocationSnapshot & {
 };
 
 export type LocationMeeting = { id: string; title: string | null; started_at: string | null; ended_at: string | null; source: string };
+
+export type MemoryEntity = { id: string; entity_type: "person" | "account" | "project" | "topic"; canonical_name: string; lifecycle_state: "active" | "archived"; attributes: Record<string, unknown> };
