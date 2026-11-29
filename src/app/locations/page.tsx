@@ -5,9 +5,9 @@ import { apiRequest, type LocationMeeting, type LocationPreferences, type Locati
 import { supabase } from "@/lib/supabase";
 
 const panel: CSSProperties = { border: "1px solid var(--border, #d8dee8)", borderRadius: 14, padding: 18, background: "var(--panel, #fff)", display: "grid", gap: 12 };
-const field: React.CSSProperties = { width: "100%", minWidth: 0, border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "10px 12px", background: "var(--background, #fff)", color: "inherit" };
-const button: React.CSSProperties = { border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "9px 12px", fontWeight: 600, cursor: "pointer", background: "var(--panel, #fff)", color: "inherit" };
-const primary: React.CSSProperties = { ...button, background: "#1f4f91", borderColor: "#1f4f91", color: "#fff" };
+const field: CSSProperties = { width: "100%", minWidth: 0, border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "10px 12px", background: "var(--background, #fff)", color: "inherit" };
+const button: CSSProperties = { border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "9px 12px", fontWeight: 600, cursor: "pointer", background: "var(--panel, #fff)", color: "inherit" };
+const primary: CSSProperties = { ...button, background: "#1f4f91", borderColor: "#1f4f91", color: "#fff" };
 
 function getBrowserPosition(highAccuracy: boolean): Promise<{ latitude: number; longitude: number; accuracy: number }> {
   return new Promise((resolve, reject) => {
