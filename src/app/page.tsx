@@ -1470,6 +1470,27 @@ export default function Home() {
               ))}
             </div>
           )}
+          {workflowActions.filter((item) => (
+            item.status === "succeeded" && typeof item.result?.draft === "string"
+          )).length > 0 && (
+            <div className="recording-list">
+              {workflowActions.filter((item) => (
+                item.status === "succeeded" && typeof item.result?.draft === "string"
+              )).map((item) => (
+                <article className="saved-answer-row" key={item.id}>
+                  <div className="recording-file-icon"><Sparkles size={18} /></div>
+                  <div className="recording-details">
+                    <div className="recording-title">
+                      <strong>Agent draft ready for review</strong>
+                      <span className="job-state succeeded">Prepared</span>
+                    </div>
+                    <p>{String(item.result?.draft || "")}</p>
+                    <small>{item.action_type} · No external message was sent</small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
           {notifications.length > 0 && (
             <div className="recording-list">
               {notifications.map((notification) => (
