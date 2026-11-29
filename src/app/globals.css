@@ -119,3 +119,17 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 
 
 .saved-answer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;padding:14px 2px;border-top:1px solid #edf0f4}.saved-answer-main{min-width:0}.saved-answer-main p{margin:6px 0}.saved-answer-main strong{display:block}
+
+
+/* Phase 5 agent and integration workspaces */
+.page-shell{max-width:1080px;width:100%;margin:0 auto;padding:32px 24px}
+.page-shell>.panel-heading{background:#fff;border:1px solid var(--line);border-radius:12px;padding:19px 21px;margin-bottom:16px}
+.page-shell>.panel-heading h1{font:800 22px Manrope,sans-serif;letter-spacing:-.6px;margin:0 0 4px}
+.page-shell>.panel-heading h2{font:700 15px Manrope,sans-serif;margin:0 0 4px}
+.field-grid{display:grid;gap:14px}
+.field-grid textarea{width:100%;min-height:100px;border:1px solid #dfe5ed;border-radius:9px;padding:12px;background:#fff;color:var(--ink);font:inherit;resize:vertical}
+.checkbox-row{display:flex;align-items:center;gap:9px;color:#536174;font-size:12px}
+.checkbox-row input{width:16px;height:16px;flex:0 0 auto}
+.page-shell .recording-details code,.page-shell code{display:block;overflow-wrap:anywhere;margin-top:7px}
+.page-shell .recording-list{margin-top:12px}
+@media(max-width:700px){.page-shell{padding:18px 14px}.page-shell>.panel-heading{align-items:flex-start;gap:10px}.page-shell .panel-heading{flex-wrap:wrap}.page-shell .notes-columns{grid-template-columns:1fr 1fr}}
