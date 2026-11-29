@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, CalendarDays, CircleAlert, Copy, Link2, LoaderCircle, Save, ShieldCheck, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
@@ -67,7 +67,7 @@ export default function IntegrationsPage() {
 
   const token = session?.access_token ?? null;
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!token) return;
     setError("");
     try {
@@ -80,13 +80,11 @@ export default function IntegrationsPage() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load integrations.");
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     if (token && apiConfigured) void load();
-    // load is intentionally tied to the authenticated access token.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [token, load]);
 
   const savePreferences = async (event: React.FormEvent) => {
     event.preventDefault();
