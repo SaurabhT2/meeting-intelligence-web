@@ -248,14 +248,18 @@ export default function Home() {
       void apiRequest<NotesTemplate[]>("/api/v1/notes/templates", token)
         .then((rows) => {
           setNotesTemplates(rows);
-          if (rows.length > 0 && !rows.some((item) => item.id === selectedNotesTemplateId)) {
-            setSelectedNotesTemplateId(rows.find((item) => item.name === "General meeting")?.id || rows[0].id);
+          if (rows.length > 0) {
+            setSelectedNotesTemplateId((current) =>
+              rows.some((item) => item.id === current)
+                ? current
+                : rows.find((item) => item.name === "General meeting")?.id || rows[0].id
+            );
           }
         })
         .catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token, selectedNotesTemplateId]);
+  }, [token]);
 
   const hasActiveRecordings = recordings.some((recording) =>
     recording.status === "queued" || recording.status === "processing"
@@ -384,7 +388,7 @@ export default function Home() {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load meeting."); }
     finally { setBusy(false); }
-  }, [token]);
+  }, [token, selectedNotesTemplateId]);
 
   const openMeetingNotes = async (id: string) => {
     await loadMeeting(id);
@@ -544,7 +548,7 @@ export default function Home() {
       }
     }, 2500);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, activeMeetingId, notesJob]);
+  }, [token, activeMeetingId, notesJob, selectedNotesTemplateId]);
 
   const selectNotesTemplate = async (templateId: string) => {
     setSelectedNotesTemplateId(templateId);
