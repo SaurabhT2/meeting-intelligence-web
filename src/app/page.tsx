@@ -1428,7 +1428,57 @@ export default function Home() {
               <RefreshCw size={14} className={actionsLoading ? "spin" : ""} /> Refresh
             </button>
           </div>
+          {myActionsSummary && (
+            <div className="notes-columns">
+              <div><strong>{myActionsSummary.open_commitments}</strong><span>Open commitments</span></div>
+              <div><strong>{myActionsSummary.overdue}</strong><span>Overdue</span></div>
+              <div><strong>{myActionsSummary.due_today}</strong><span>Due today</span></div>
+              <div><strong>{myActionsSummary.due_soon}</strong><span>Due soon</span></div>
+              <div><strong>{myActionsSummary.pending_approvals}</strong><span>Awaiting approval</span></div>
+            </div>
+          )}
           {actionsError && <div className="notice recording-notice"><CircleAlert size={16} /> {actionsError}</div>}
+          {workflowApprovals.length > 0 && (
+            <div className="recording-list">
+              {workflowApprovals.map((approval) => (
+                <article className="saved-answer-row" key={approval.id}>
+                  <div className="recording-file-icon"><ShieldCheck size={18} /></div>
+                  <div className="recording-details">
+                    <div className="recording-title">
+                      <strong>{approval.action?.action_type || "Agent proposal"}</strong>
+                      <span className="job-state queued">Approval required</span>
+                    </div>
+                    <p>
+                      {typeof approval.action?.payload?.draft === "string"
+                        ? approval.action.payload.draft
+                        : `Destination: ${approval.action?.destination || "internal"}`}
+                    </p>
+                    <small>{approval.action?.evidence?.length || 0} evidence references</small>
+                  </div>
+                  <div className="recording-actions">
+                    <button className="primary compact" disabled={actionBusy} onClick={() => void decideWorkflowApproval(approval.id, "approved")}>Approve</button>
+                    <button className="secondary compact" disabled={actionBusy} onClick={() => void decideWorkflowApproval(approval.id, "rejected")}>Reject</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+          {notifications.length > 0 && (
+            <div className="recording-list">
+              {notifications.map((notification) => (
+                <article className="saved-answer-row" key={notification.id}>
+                  <div className="recording-file-icon"><Clock3 size={18} /></div>
+                  <div className="recording-details">
+                    <strong>{notification.title}</strong>
+                    <p>{notification.body}</p>
+                  </div>
+                  <div className="recording-actions">
+                    <button className="secondary compact" onClick={() => void markNotificationRead(notification.id)}>Mark read</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
           <form className="action-row" onSubmit={createAction}>
             <div className="field">
               <label htmlFor="action-source">Source meeting</label>
