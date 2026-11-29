@@ -148,3 +148,8 @@ export type MeetingIntelligencePreferences = {
   default_template_id: string | null;
   updated_at: string;
 };
+
+export type MeetingAudioDownload = {
+  url: string;
+  expires_in_seconds: number;
+};
