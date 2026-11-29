@@ -116,3 +116,6 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .otp-form input{text-align:center;letter-spacing:.35em;font-size:20px;font-weight:700}
 .auth-text-button{border:0;background:transparent;color:#315fc9;font-size:11px;font-weight:700;padding:5px;justify-self:center}
 .auth-hint{margin:0;color:#8995a5;font-size:10px;line-height:1.5;text-align:center}
+
+
+.saved-answer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;padding:14px 2px;border-top:1px solid #edf0f4}.saved-answer-main{min-width:0}.saved-answer-main p{margin:6px 0}.saved-answer-main strong{display:block}
