@@ -32,6 +32,7 @@ type Relationship = {
   id: string; source_entity_id: string; target_entity_id: string; relationship_type: string; provenance: string;
 };
 type DecisionLink = { id: string; newer_decision_id: string; superseded_decision_id: string; change_note: string; created_at: string };
+type MemoryAlias = { id: string; entity_id: string; alias: string };
 type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
 type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
 type Briefing = {
@@ -63,6 +64,7 @@ export default function ExecutiveMemoryPage() {
   const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState<Tab>("overview");
   const [entities, setEntities] = useState<Entity[]>([]);
+  const [aliases, setAliases] = useState<MemoryAlias[]>([]);
   const [observations, setObservations] = useState<Observation[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [decisionLinks, setDecisionLinks] = useState<DecisionLink[]>([]);
@@ -83,6 +85,8 @@ export default function ExecutiveMemoryPage() {
   const [relationshipTarget, setRelationshipTarget] = useState("");
   const [relationshipType, setRelationshipType] = useState("works_with");
   const [observationEntity, setObservationEntity] = useState<Record<string, string>>({});
+  const [observationEdits, setObservationEdits] = useState<Record<string, string>>({});
+  const [aliasInputs, setAliasInputs] = useState<Record<string, string>>({});
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const [supersedeSelection, setSupersedeSelection] = useState<Record<string, string>>({});
 
@@ -100,8 +104,9 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows] = await Promise.all([
+      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
+        apiRequest<MemoryAlias[]>("/api/v1/memory/aliases?limit=500", token).catch(() => []),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
         apiRequest<Decision[]>("/api/v1/memory/decisions?limit=200", token),
         apiRequest<TimelineEntry[]>("/api/v1/memory/timeline?limit=200", token),
@@ -111,6 +116,7 @@ export default function ExecutiveMemoryPage() {
         apiRequest<IngestionRun[]>("/api/v1/memory/ingestion-runs?limit=100", token).catch(() => []),
       ]);
       setEntities(entityRows);
+      setAliases(aliasRows);
       setObservations(observationRows);
       setDecisions(decisionRows);
       setDecisionLinks(decisionLinkRows);
@@ -145,6 +151,21 @@ export default function ExecutiveMemoryPage() {
     finally { setBusyId(null); }
   };
 
+  const createAlias = async (entity: Entity) => {
+    if (!token || !aliasInputs[entity.id]?.trim()) return;
+    setBusyId(entity.id); setError(""); setNotice("");
+    try {
+      await apiRequest<MemoryAlias>(`/api/v1/memory/entities/${entity.id}/aliases`, token, {
+        method: "POST",
+        body: JSON.stringify({ alias: aliasInputs[entity.id].trim() }),
+      });
+      setAliasInputs((current) => ({ ...current, [entity.id]: "" }));
+      setNotice(`Alias added for ${entity.canonical_name}.`);
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
   const createRelationship = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !relationshipSource || !relationshipTarget || relationshipSource === relationshipTarget) return;
@@ -159,7 +180,7 @@ export default function ExecutiveMemoryPage() {
     finally { setBusyId(null); }
   };
 
-  const reviewObservation = async (item: Observation, review_state: "confirmed" | "rejected") => {
+  const reviewObservation = async (item: Observation, review_state: "confirmed" | "corrected" | "rejected") => {
     if (!token) return;
     setBusyId(item.id); setError(""); setNotice("");
     try {
@@ -167,7 +188,8 @@ export default function ExecutiveMemoryPage() {
         method: "PATCH",
         body: JSON.stringify({
           review_state,
-          ...(review_state === "confirmed" && observationEntity[item.id] ? { entity_id: observationEntity[item.id] } : {}),
+          ...(review_state === "corrected" ? { content: (observationEdits[item.id] || item.content).trim() } : {}),
+          ...(["confirmed", "corrected"].includes(review_state) && observationEntity[item.id] ? { entity_id: observationEntity[item.id] } : {}),
         }),
       });
       setNotice(review_state === "confirmed" ? "Observation confirmed." : "Observation rejected.");
@@ -339,14 +361,15 @@ export default function ExecutiveMemoryPage() {
       <div className={styles.sectionHead}><div><h2>Memory review</h2><p>Confirm extracted observations and optionally attach them to a known person, account or project.</p></div><span>{observations.length} awaiting review</span></div>
       {observations.length === 0 ? <div className={styles.empty}>No observations need review. New meeting notes will appear here.</div> : <div className={styles.list}>{observations.map((item) => <article className={styles.card} key={item.id}>
         <div className={styles.cardTop}><span className={styles.pill}>{item.observation_type.replaceAll("_", " ")}</span><span className={styles.revision}>{dateLabel(item.created_at)}</span></div>
-        <h3>{item.content}</h3><div className={styles.evidence}>Meeting <code>{item.source_meeting_id}</code> · {secondsLabel(item.evidence_start_seconds)} · {item.extraction_model || "Model unavailable"}</div>
-        <div className={styles.reviewActions}><select value={observationEntity[item.id] || ""} onChange={(e) => setObservationEntity((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">No entity link</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.entity_type}: {entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "confirmed")}>Confirm</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "rejected")}>Reject</button></div>
+        <textarea className={styles.reviewText} value={observationEdits[item.id] ?? item.content} onChange={(e) => setObservationEdits((current) => ({ ...current, [item.id]: e.target.value }))} rows={3} />
+        <div className={styles.evidence}>Meeting <code>{item.source_meeting_id}</code> · {secondsLabel(item.evidence_start_seconds)} · {item.extraction_model || "Model unavailable"}</div>
+        <div className={styles.reviewActions}><select value={observationEntity[item.id] || ""} onChange={(e) => setObservationEntity((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">No entity link</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.entity_type}: {entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "confirmed")}>Confirm</button><button className={styles.secondary} disabled={busyId === item.id || !(observationEdits[item.id] || item.content).trim()} onClick={() => void reviewObservation(item, "corrected")}>Save correction</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void reviewObservation(item, "rejected")}>Reject</button></div>
       </article>)}</div>}
     </section>}
     {tab === "entities" && <section className={styles.section}>
       <div className={styles.sectionHead}><div><h2>People, accounts & projects</h2><p>Entities are user-controlled. The system does not automatically merge names or invent relationships.</p></div><span>{entities.length} entities</span></div>
       <form className={styles.form} onSubmit={createEntity}><select value={entityType} onChange={(e) => setEntityType(e.target.value as Entity["entity_type"])}><option value="person">Person</option><option value="account">Account</option><option value="project">Project</option><option value="topic">Topic</option></select><input value={entityName} onChange={(e) => setEntityName(e.target.value)} placeholder="Canonical name" maxLength={240} required /><button className={styles.primary} disabled={busyId === "entity-create" || !entityName.trim()}><Plus size={15} /> Add entity</button></form>
-      {entities.length === 0 ? <div className={styles.empty}>No entities created yet. Add people, accounts, projects or topics to begin building your memory graph.</div> : <div className={styles.entityGrid}>{entities.map((entity) => <article className={styles.entityCard} key={entity.id}><span className={styles.pill}>{entity.entity_type}</span><h3>{entity.canonical_name}</h3><small>{entity.lifecycle_state}</small></article>)}</div>}
+      {entities.length === 0 ? <div className={styles.empty}>No entities created yet. Add people, accounts, projects or topics to begin building your memory graph.</div> : <div className={styles.entityGrid}>{entities.map((entity) => <article className={styles.entityCard} key={entity.id}><span className={styles.pill}>{entity.entity_type}</span><h3>{entity.canonical_name}</h3><small>{entity.lifecycle_state}</small>{aliases.filter((alias) => alias.entity_id === entity.id).map((alias) => <small key={alias.id}>Alias: {alias.alias}</small>)}<div className={styles.aliasForm}><input value={aliasInputs[entity.id] || ""} onChange={(e) => setAliasInputs((current) => ({ ...current, [entity.id]: e.target.value }))} placeholder="Add a known alias" maxLength={240} /><button className={styles.secondary} disabled={busyId === entity.id || !(aliasInputs[entity.id] || "").trim()} onClick={() => void createAlias(entity)}>Add alias</button></div></article>)}</div>}
       <div className={styles.relationship}><h3>Connect two entities</h3><form className={styles.form} onSubmit={createRelationship}><select value={relationshipSource} onChange={(e) => setRelationshipSource(e.target.value)} required><option value="">From entity</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}</select><input value={relationshipType} onChange={(e) => setRelationshipType(e.target.value)} placeholder="Relationship type" maxLength={100} required /><select value={relationshipTarget} onChange={(e) => setRelationshipTarget(e.target.value)} required><option value="">To entity</option>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.canonical_name}</option>)}</select><button className={styles.primary} disabled={busyId === "relationship-create" || !relationshipSource || !relationshipTarget || relationshipSource === relationshipTarget}><Plus size={15} /> Add link</button></form></div>
       {relationships.length > 0 && <div className={styles.list}>{relationships.map((rel) => <div className={styles.relationshipRow} key={rel.id}><strong>{entityNameById.get(rel.source_entity_id) || "Entity"}</strong><span>— {rel.relationship_type.replaceAll("_", " ")} →</span><strong>{entityNameById.get(rel.target_entity_id) || "Entity"}</strong><small>{rel.provenance}</small></div>)}</div>}
     </section>}
