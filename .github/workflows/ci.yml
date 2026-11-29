@@ -32,18 +32,36 @@ jobs:
         run: npm install
 
       - name: ESLint
-        run: npm run lint
+        id: eslint
+        continue-on-error: true
+        run: set -o pipefail; npm run lint 2>&1 | tee eslint.log
 
       - name: TypeScript
-        run: npm run typecheck
+        id: typecheck
+        continue-on-error: true
+        run: set -o pipefail; npm run typecheck 2>&1 | tee typecheck.log
 
       - name: Production build
-        run: npm run build
+        id: build
+        continue-on-error: true
+        run: set -o pipefail; npm run build 2>&1 | tee build.log
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://nxkooahxizfbqgrsnvjd.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
           NEXT_PUBLIC_API_BASE_URL: https://api.example.test
           NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
+
+      - name: Upload quality diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase6-web-quality-logs
+          path: "*.log"
+          if-no-files-found: warn
+
+      - name: Fail when any quality gate fails
+        if: steps.eslint.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.build.outcome == 'failure'
+        run: exit 1
 
   browser-acceptance:
     name: Web Playwright browser acceptance
