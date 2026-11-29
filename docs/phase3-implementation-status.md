@@ -33,5 +33,5 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 - Supports library-wide questions and current-meeting questions.
 - Displays grounded answer, confidence/abstention status and source citations.
 - Timestamp citations request a short-lived audio URL and open the source at the cited offset.
-- Saved answers, semantic/vector search, report builder and unanswered/contradiction analysis UI remain pending.
+- Save-answer action is integrated with the owner-scoped API; saved-answer browsing, semantic/vector search, report builder and unanswered/contradiction analysis UI remain pending.
 - CI must pass on the final branch head; browser/API end-to-end testing remains required.
