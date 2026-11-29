@@ -23,6 +23,7 @@ type CommitmentEvent = {
   actor_id: string | null; evidence: string | null; metadata: Record<string, unknown>; created_at: string;
 };
 type Filter = "all" | "suggested" | "confirmed" | "closed";
+type MeetingChoice = { id: string; title: string; created_at: string };
 
 function friendlyError(error: unknown) {
   return error instanceof Error ? error.message : "The request could not be completed.";
@@ -36,6 +37,7 @@ export default function CommitmentsPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [items, setItems] = useState<Commitment[]>([]);
+  const [meetings, setMeetings] = useState<MeetingChoice[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -55,6 +57,20 @@ export default function CommitmentsPage() {
   }, []);
 
   const token = session?.access_token;
+  const ownerId = session?.user.id;
+
+  useEffect(() => {
+    if (!supabase || !ownerId) { setMeetings([]); return; }
+    let active = true;
+    void supabase.from("meetings").select("id,title,created_at")
+      .eq("owner_id", ownerId).order("created_at", { ascending: false }).limit(100)
+      .then(({ data, error: meetingError }) => {
+        if (!active) return;
+        if (meetingError) { setError(meetingError.message); return; }
+        setMeetings((data || []) as MeetingChoice[]);
+      });
+    return () => { active = false; };
+  }, [ownerId]);
   const load = useCallback(async () => {
     if (!token) { setItems([]); return; }
     setLoading(true); setError("");
@@ -106,8 +122,8 @@ export default function CommitmentsPage() {
   const carry = async (item: Commitment) => {
     if (!token) return;
     const meeting_id = (carryMeeting[item.id] || "").trim();
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(meeting_id)) {
-      setError("Enter a valid target meeting UUID. The target meeting must belong to your account."); return;
+    if (!meetings.some((meeting) => meeting.id === meeting_id && meeting.id !== item.meeting_id)) {
+      setError("Choose another meeting from your workspace."); return;
     }
     setBusyId(item.id); setError(""); setNotice("");
     try {
@@ -171,7 +187,7 @@ export default function CommitmentsPage() {
           {item.review_state === "suggested" && <div className={styles.actions}><button className={styles.confirm} disabled={busyId === item.id} onClick={() => void review(item, "confirmed")}><Check size={15} /> Confirm</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void review(item, "rejected")}><X size={15} /> Reject</button></div>}
           {item.review_state === "confirmed" && item.status === "open" && <div className={styles.management}>
             <div className={styles.actionBlock}><label htmlFor={`close-${item.id}`}>Closure evidence</label><textarea id={`close-${item.id}`} rows={2} value={closeEvidence[item.id] || ""} onChange={(e) => setCloseEvidence((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="What evidence demonstrates completion?" /><button className={styles.confirm} disabled={busyId === item.id || !(closeEvidence[item.id] || "").trim()} onClick={() => void close(item)}><Check size={15} /> Close commitment</button></div>
-            <div className={styles.actionBlock}><label htmlFor={`carry-${item.id}`}>Carry into another meeting</label><input id={`carry-${item.id}`} value={carryMeeting[item.id] || ""} onChange={(e) => setCarryMeeting((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Target meeting UUID" /><label htmlFor={`due-${item.id}`}>Optional revised due date</label><input id={`due-${item.id}`} type="date" value={carryDueDate[item.id] || ""} onChange={(e) => setCarryDueDate((current) => ({ ...current, [item.id]: e.target.value }))} /><button className={styles.secondary} disabled={busyId === item.id || !(carryMeeting[item.id] || "").trim()} onClick={() => void carry(item)}><Clock3 size={15} /> Carry forward</button></div>
+            <div className={styles.actionBlock}><label htmlFor={`carry-${item.id}`}>Carry into another meeting</label><input id={`carry-${item.id}`} value={carryMeeting[item.id] || ""} onChange={(e) => setCarryMeeting((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Select a workspace meeting" /><label htmlFor={`due-${item.id}`}>Optional revised due date</label><input id={`due-${item.id}`} type="date" value={carryDueDate[item.id] || ""} onChange={(e) => setCarryDueDate((current) => ({ ...current, [item.id]: e.target.value }))} /><button className={styles.secondary} disabled={busyId === item.id || !(carryMeeting[item.id] || "").trim()} onClick={() => void carry(item)}><Clock3 size={15} /> Carry forward</button></div>
           </div>}
           {item.closure_evidence && <p className={styles.closure}><strong>Closure evidence:</strong> {item.closure_evidence}</p>}
           {expandedId === item.id && <div className={styles.timeline}><strong>Lifecycle history</strong>{!events[item.id] ? <span>Loading history…</span> : events[item.id].length === 0 ? <span>No events recorded.</span> : events[item.id].map((event) => <div className={styles.event} key={event.id}><span>{event.event_type.replaceAll("_", " ")}</span><time>{new Date(event.created_at).toLocaleString()}</time>{event.evidence && <p>{event.evidence}</p>}</div>)}</div>}
