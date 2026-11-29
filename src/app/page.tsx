@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob } from "@/lib/api";
+import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes };
@@ -62,6 +62,16 @@ export default function Home() {
   const [recordingsLoading, setRecordingsLoading] = useState(false);
   const [recordingsError, setRecordingsError] = useState("");
   const [recordingFilter, setRecordingFilter] = useState<"all" | "active" | "completed" | "attention">("all");
+  const [actions, setActions] = useState<WorkspaceActionItem[]>([]);
+  const [actionsLoading, setActionsLoading] = useState(false);
+  const [actionsError, setActionsError] = useState("");
+  const [actionText, setActionText] = useState("");
+  const [actionAssignee, setActionAssignee] = useState("");
+  const [actionDueDate, setActionDueDate] = useState("");
+  const [actionMeetingId, setActionMeetingId] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [editingTranscript, setEditingTranscript] = useState(false);
+  const [transcriptDraft, setTranscriptDraft] = useState("");
 
   useEffect(() => {
     if (!supabase) return;
@@ -183,6 +193,25 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [sessionId, loadRecordings]);
 
+  const loadActions = useCallback(async () => {
+    if (!token) return;
+    setActionsLoading(true);
+    setActionsError("");
+    try {
+      const rows = await apiRequest<WorkspaceActionItem[]>("/api/v1/library/actions", token);
+      setActions(rows);
+    } catch (e) {
+      setActionsError(e instanceof Error ? e.message : "Unable to load My Actions.");
+    } finally {
+      setActionsLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    void loadActions();
+  }, [token, loadActions]);
+
   const hasActiveRecordings = recordings.some((recording) =>
     recording.status === "queued" || recording.status === "processing"
   );
@@ -284,6 +313,8 @@ export default function Home() {
     try {
       const result = await apiRequest<MeetingDetail>(`/api/v1/meetings/${encodeURIComponent(id.trim())}`, token);
       setMeeting(result);
+      setTranscriptDraft(result.transcript || "");
+      setEditingTranscript(false);
       setMeetingId(result.meeting_id);
       try {
         const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${result.meeting_id}/notes`, token);
@@ -462,6 +493,82 @@ export default function Home() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [token, activeMeetingId, notesJob]);
 
+  const createAction = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !actionMeetingId || !actionText.trim()) return;
+    setActionBusy(true);
+    setActionsError("");
+    try {
+      const created = await apiRequest<WorkspaceActionItem>("/api/v1/library/actions", token, {
+        method: "POST",
+        body: JSON.stringify({
+          meeting_id: actionMeetingId,
+          text: actionText.trim(),
+          assignee: actionAssignee.trim() || null,
+          due_date: actionDueDate || null,
+          evidence_start_seconds: null,
+        }),
+      });
+      setActions((current) => [created, ...current]);
+      setActionText("");
+      setActionAssignee("");
+      setActionDueDate("");
+    } catch (e) {
+      setActionsError(e instanceof Error ? e.message : "Unable to save this action.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const changeActionStatus = async (item: WorkspaceActionItem, status: "open" | "done" | "dropped") => {
+    if (!token) return;
+    setActionBusy(true);
+    setActionsError("");
+    try {
+      const updated = await apiRequest<WorkspaceActionItem>(`/api/v1/library/actions/${encodeURIComponent(item.id)}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setActions((current) => current.map((entry) => entry.id === updated.id ? updated : entry));
+    } catch (e) {
+      setActionsError(e instanceof Error ? e.message : "Unable to update this action.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const deleteAction = async (item: WorkspaceActionItem) => {
+    if (!token) return;
+    setActionBusy(true);
+    setActionsError("");
+    try {
+      await apiRequest<void>(`/api/v1/library/actions/${encodeURIComponent(item.id)}`, token, { method: "DELETE" });
+      setActions((current) => current.filter((entry) => entry.id !== item.id));
+    } catch (e) {
+      setActionsError(e instanceof Error ? e.message : "Unable to delete this action.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const saveTranscript = async () => {
+    if (!token || !meeting || !transcriptDraft.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest(`/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/transcript`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ content: transcriptDraft }),
+      });
+      setMeeting({ ...meeting, transcript: transcriptDraft });
+      setEditingTranscript(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save transcript corrections.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!session) return (
     <main className="auth-shell">
       <div className="auth-card">
@@ -612,7 +719,69 @@ export default function Home() {
             </div>
           )}
         </section>
-        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div><div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your local PC agent is processing this request. You can continue using Android or web.</p></div>}</section>}
+        <section className="panel recordings-panel" id="my-actions">
+          <div className="panel-heading">
+            <div><span className="panel-icon violet"><Check /></span><div><h3>My Actions</h3><p>Track commitments and follow-ups across your meetings.</p></div></div>
+            <button className="secondary compact refresh-button" onClick={() => void loadActions()} disabled={actionsLoading}>
+              <RefreshCw size={14} className={actionsLoading ? "spin" : ""} /> Refresh
+            </button>
+          </div>
+          {actionsError && <div className="notice recording-notice"><CircleAlert size={16} /> {actionsError}</div>}
+          <form className="action-row" onSubmit={createAction}>
+            <div className="field">
+              <label htmlFor="action-source">Source meeting</label>
+              <select id="action-source" required value={actionMeetingId} onChange={(e) => setActionMeetingId(e.target.value)}>
+                <option value="">Choose a completed meeting</option>
+                {recordings.filter((entry) => entry.status === "succeeded" && entry.meeting_id).map((entry) => (
+                  <option key={entry.meeting_id} value={entry.meeting_id as string}>{entry.filename}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="action-text">Action</label>
+              <input id="action-text" required value={actionText} onChange={(e) => setActionText(e.target.value)} placeholder="What needs to happen?" />
+            </div>
+            <div className="field">
+              <label htmlFor="action-owner">Owner</label>
+              <input id="action-owner" value={actionAssignee} onChange={(e) => setActionAssignee(e.target.value)} placeholder="Optional" />
+            </div>
+            <div className="field">
+              <label htmlFor="action-due">Due date</label>
+              <input id="action-due" type="date" value={actionDueDate} onChange={(e) => setActionDueDate(e.target.value)} />
+            </div>
+            <button className="primary compact" type="submit" disabled={actionBusy || !actionMeetingId || !actionText.trim()}>
+              {actionBusy ? <LoaderCircle className="spin" size={15} /> : <Check size={15} />} Add action
+            </button>
+          </form>
+          {actionsLoading && actions.length === 0 ? (
+            <div className="recordings-empty"><LoaderCircle className="spin" size={18} /> Loading actions…</div>
+          ) : actions.length === 0 ? (
+            <div className="recordings-empty"><Check size={22} /><strong>No actions yet</strong><span>Add a follow-up linked to a completed meeting.</span></div>
+          ) : (
+            <div className="recording-list">
+              {actions.map((item) => (
+                <article className="recording-row" key={item.id}>
+                  <div className="recording-file-icon"><Check size={18} /></div>
+                  <div className="recording-details">
+                    <div className="recording-title"><strong>{item.text}</strong><span className={`job-state ${item.status}`}>{item.status}</span></div>
+                    <p>{item.assignee ? `Owner: ${item.assignee} · ` : ""}{item.due_date ? `Due: ${item.due_date}` : "No due date"}</p>
+                  </div>
+                  <div className="recording-actions">
+                    <button className="secondary compact" disabled={actionBusy} onClick={() => void changeActionStatus(item, item.status === "done" ? "open" : "done")}>{item.status === "done" ? "Reopen" : "Complete"}</button>
+                    <button className="secondary compact" disabled={actionBusy} onClick={() => void deleteAction(item)}>Delete</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+          {editingTranscript ? (
+            <div className="field"><label htmlFor="transcript-edit">Edit transcript</label><textarea id="transcript-edit" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} rows={12} /><div className="action-row"><button className="primary compact" onClick={() => void saveTranscript()} disabled={busy || !transcriptDraft.trim()}>Save transcript</button><button className="secondary compact" onClick={() => { setTranscriptDraft(meeting.transcript || ""); setEditingTranscript(false); }}>Cancel</button></div></div>
+          ) : (
+            <><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div><div className="action-row"><button className="secondary compact" onClick={() => setEditingTranscript(true)} disabled={!meeting.transcript}>Edit transcript</button></div></>
+          )}
+          <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your local PC agent is processing this request. You can continue using Android or web.</p></div>}</section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>AI-generated meeting intelligence</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p><div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div></section>}
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
