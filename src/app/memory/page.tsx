@@ -32,6 +32,19 @@ type Relationship = {
   id: string; source_entity_id: string; target_entity_id: string; relationship_type: string; provenance: string;
 };
 type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
+type Briefing = {
+  generated_at: string;
+  summary: {
+    pending_decisions: number; open_commitments: number; overdue_commitments: number;
+    observations_to_review: number; recent_interactions: number;
+  };
+  open_commitments: Array<{ id: string; text: string; assignee: string | null; due_date: string | null }>;
+};
+type SearchResults = {
+  observations: Observation[];
+  decisions: Decision[];
+  timeline: TimelineEntry[];
+};
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : "The request could not be completed.";
@@ -52,6 +65,10 @@ export default function ExecutiveMemoryPage() {
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const [briefing, setBriefing] = useState<Briefing | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
+  const [searchBusy, setSearchBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -78,18 +95,20 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows] = await Promise.all([
+      const [entityRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
         apiRequest<Decision[]>("/api/v1/memory/decisions?limit=200", token),
         apiRequest<TimelineEntry[]>("/api/v1/memory/timeline?limit=200", token),
         apiRequest<Relationship[]>("/api/v1/memory/relationships?limit=200", token),
+        apiRequest<Briefing>("/api/v1/memory/briefing", token),
       ]);
       setEntities(entityRows);
       setObservations(observationRows);
       setDecisions(decisionRows);
       setTimeline(timelineRows);
       setRelationships(relationshipRows);
+      setBriefing(briefingRow);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -147,6 +166,20 @@ export default function ExecutiveMemoryPage() {
     finally { setBusyId(null); }
   };
 
+  const searchMemory = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || searchQuery.trim().length < 2) return;
+    setSearchBusy(true); setError("");
+    try {
+      const result = await apiRequest<SearchResults>(
+        `/api/v1/memory/search?q=${encodeURIComponent(searchQuery.trim())}&limit=20`,
+        token,
+      );
+      setSearchResults(result);
+    } catch (e) { setError(message(e)); }
+    finally { setSearchBusy(false); }
+  };
+
   const updateDecision = async (item: Decision, status: "accepted" | "rejected" | "implemented" | "reversed") => {
     if (!token) return;
     setBusyId(item.id); setError(""); setNotice("");
@@ -194,6 +227,35 @@ export default function ExecutiveMemoryPage() {
       <section className={styles.panel}><div className={styles.panelHead}><Network size={18} /><h2>Entity graph</h2></div><p className={styles.muted}>Build a personal map of people, accounts, projects and topics.</p><strong className={styles.bigNumber}>{activeEntities.length} <small>entities · {relationships.length} links</small></strong><button className={styles.linkButton} onClick={() => setTab("entities")}>Manage entities →</button></section>
       <section className={styles.panel}><div className={styles.panelHead}><Clock3 size={18} /><h2>Interaction timeline</h2></div><p className={styles.muted}>Recent meetings are retained as evidence-backed interaction summaries.</p><strong className={styles.bigNumber}>{timeline.length}</strong><button className={styles.linkButton} onClick={() => setTab("timeline")}>Open timeline →</button></section>
     </div>}
+    {tab === "overview" && <section className={styles.grid}>
+      <div className={styles.panel}>
+        <div className={styles.panelHead}><Clock3 size={18} /><h2>Executive briefing</h2></div>
+        <p className={styles.muted}>A current view of unresolved work across your meetings.</p>
+        <div className={styles.briefingMetrics}>
+          <span><strong>{briefing?.summary.open_commitments ?? 0}</strong> open commitments</span>
+          <span><strong>{briefing?.summary.overdue_commitments ?? 0}</strong> overdue</span>
+          <span><strong>{briefing?.summary.pending_decisions ?? 0}</strong> proposed decisions</span>
+        </div>
+        {(briefing?.open_commitments || []).slice(0, 4).map((item) => <div className={styles.briefingItem} key={item.id}>
+          <strong>{item.text}</strong><small>{item.assignee || "Unassigned"} · {item.due_date ? dateLabel(item.due_date) : "No due date"}</small>
+        </div>)}
+        <small className={styles.generated}>Updated {briefing ? dateLabel(briefing.generated_at) : "when loaded"}</small>
+      </div>
+      <div className={styles.panel}>
+        <div className={styles.panelHead}><BrainCircuit size={18} /><h2>Search across memory</h2></div>
+        <p className={styles.muted}>Find evidence-backed observations, decisions and meeting interactions across your workspace.</p>
+        <form className={styles.searchForm} onSubmit={searchMemory}>
+          <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search a person, project or decision…" minLength={2} maxLength={200} />
+          <button className={styles.primary} disabled={searchBusy || searchQuery.trim().length < 2}>{searchBusy ? "Searching…" : "Search"}</button>
+        </form>
+        {searchResults && <div className={styles.searchResults}>
+          <strong>{searchResults.observations.length + searchResults.decisions.length + searchResults.timeline.length} matches</strong>
+          {searchResults.decisions.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Decision</span><strong>{item.title}</strong><small>{item.decision_text}</small></div>)}
+          {searchResults.observations.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Observation</span><strong>{item.content}</strong><small>Meeting {item.source_meeting_id} · {secondsLabel(item.evidence_start_seconds)}</small></div>)}
+          {searchResults.timeline.slice(0, 3).map((item) => <div className={styles.briefingItem} key={item.id}><span className={styles.pill}>Meeting</span><strong>{item.summary}</strong><small>{dateLabel(item.occurred_at || item.created_at)}</small></div>)}
+        </div>}
+      </div>
+    </section>}
     {tab === "decisions" && <section className={styles.section}>
       <div className={styles.sectionHead}><div><h2>Decision ledger</h2><p>Review proposed decisions and preserve every change as a new revision.</p></div><span>{decisions.length} decisions</span></div>
       {decisions.length === 0 ? <div className={styles.empty}>No decisions have been extracted yet. Generate meeting notes to populate this ledger.</div> : <div className={styles.list}>{decisions.map((item) => <article className={styles.card} key={item.id}>
