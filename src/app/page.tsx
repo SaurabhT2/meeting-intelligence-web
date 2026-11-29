@@ -967,6 +967,7 @@ export default function Home() {
       setActionText("");
       setActionAssignee("");
       setActionDueDate("");
+      await loadActions();
     } catch (e) {
       setActionsError(e instanceof Error ? e.message : "Unable to save this action.");
     } finally {
@@ -984,6 +985,7 @@ export default function Home() {
         body: JSON.stringify({ status }),
       });
       setActions((current) => current.map((entry) => entry.id === updated.id ? updated : entry));
+      await loadActions();
     } catch (e) {
       setActionsError(e instanceof Error ? e.message : "Unable to update this action.");
     } finally {
@@ -998,6 +1000,7 @@ export default function Home() {
     try {
       await apiRequest<void>(`/api/v1/library/actions/${encodeURIComponent(item.id)}`, token, { method: "DELETE" });
       setActions((current) => current.filter((entry) => entry.id !== item.id));
+      await loadActions();
     } catch (e) {
       setActionsError(e instanceof Error ? e.message : "Unable to delete this action.");
     } finally {
