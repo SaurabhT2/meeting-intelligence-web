@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { Session } from "@supabase/supabase-js";
+import Link from "next/link";
 import { apiRequest, type LocationMeeting, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
@@ -208,7 +209,7 @@ export default function LocationsPage() {
   }
 
   async function deleteMeetingLocationData() {
-    if (!meetingId.trim() || !window.confirm("Delete this meeting's location data only?")) return;
+    if (!meetingId.trim() || !window.confirm("Delete this meeting&apos;s location data only?")) return;
     setBusy(true);
     try {
       await request("/api/v1/locations/meetings/" + encodeURIComponent(meetingId.trim()), { method: "DELETE" });
@@ -218,12 +219,12 @@ export default function LocationsPage() {
     finally { setBusy(false); }
   }
 
-  if (!session) return <main style={{ maxWidth: 760, margin: "48px auto", padding: 24 }}><h1>Contextual location intelligence</h1><p>Sign in to manage private meeting-location data.</p><a href="/">Return to Meeting Intelligence</a></main>;
+  if (!session) return <main style={{ maxWidth: 760, margin: "48px auto", padding: 24 }}><h1>Contextual location intelligence</h1><p>Sign in to manage private meeting-location data.</p><Link href="/">Return to Meeting Intelligence</Link></main>;
 
   return (
     <main style={{ maxWidth: 1040, margin: "0 auto", padding: "32px 20px 64px", display: "grid", gap: 18 }}>
       <header style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <div><a href="/" style={{ color: "inherit" }}>← Meeting Intelligence</a><h1 style={{ fontSize: 30, margin: "12px 0 4px" }}>Contextual location</h1><p style={{ margin: 0, color: "var(--muted, #64748b)" }}>Optional meeting place context, search and travel timeline.</p></div>
+        <div><Link href="/" style={{ color: "inherit" }}>← Meeting Intelligence</Link><h1 style={{ fontSize: 30, margin: "12px 0 4px" }}>Contextual location</h1><p style={{ margin: 0, color: "var(--muted, #64748b)" }}>Optional meeting place context, search and travel timeline.</p></div>
         <span style={{ fontSize: 13, color: "var(--muted, #64748b)" }}>{session.user.email}</span>
       </header>
 
