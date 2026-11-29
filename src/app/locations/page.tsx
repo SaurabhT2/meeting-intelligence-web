@@ -1,10 +1,10 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { apiRequest, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
-const panel: React.CSSProperties = { border: "1px solid var(--border, #d8dee8)", borderRadius: 14, padding: 18, background: "var(--panel, #fff)", display: "grid", gap: 12 };
+const panel: CSSProperties = { border: "1px solid var(--border, #d8dee8)", borderRadius: 14, padding: 18, background: "var(--panel, #fff)", display: "grid", gap: 12 };
 const field: React.CSSProperties = { width: "100%", minWidth: 0, border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "10px 12px", background: "var(--background, #fff)", color: "inherit" };
 const button: React.CSSProperties = { border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "9px 12px", fontWeight: 600, cursor: "pointer", background: "var(--panel, #fff)", color: "inherit" };
 const primary: React.CSSProperties = { ...button, background: "#1f4f91", borderColor: "#1f4f91", color: "#fff" };
