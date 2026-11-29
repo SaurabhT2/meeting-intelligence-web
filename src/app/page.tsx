@@ -335,14 +335,33 @@ export default function Home() {
     setAssistantResult(null);
     setAssistantSaved(false);
     try {
-      const path = assistantScope === "meeting" && meeting
-        ? `/api/v1/assistant/meetings/${encodeURIComponent(meeting.meeting_id)}/ask`
-        : "/api/v1/assistant/ask";
-      const result = await apiRequest<NonNullable<typeof assistantResult>>(path, token, {
+      const created = await apiRequest<{ job_id: string }>("/api/v1/assistant/jobs", token, {
         method: "POST",
-        body: JSON.stringify({ question: assistantQuestion.trim() }),
+        body: JSON.stringify({
+          question: assistantQuestion.trim(),
+          ...(assistantScope === "meeting" && meeting
+            ? { meeting_id: meeting.meeting_id }
+            : {}),
+        }),
       });
-      setAssistantResult(result);
+      let completed = false;
+      for (let attempt = 0; attempt < 180; attempt += 1) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 1500));
+        const state = await apiRequest<{
+          status: string;
+          result?: NonNullable<typeof assistantResult>;
+          error_code?: string | null;
+        }>(`/api/v1/assistant/jobs/${encodeURIComponent(created.job_id)}`, token);
+        if (state.status === "succeeded" && state.result) {
+          setAssistantResult(state.result);
+          completed = true;
+          break;
+        }
+        if (state.status === "failed" || state.status === "cancelled") {
+          throw new Error(state.error_code || "The local assistant worker could not complete this question.");
+        }
+      }
+      if (!completed) throw new Error("The assistant is still processing. Please retry shortly.");
     } catch (e) {
       setAssistantError(e instanceof Error ? e.message : "Meeting assistant request failed.");
     } finally {
