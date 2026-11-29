@@ -107,6 +107,8 @@ export type WorkflowAction = {
   status: string;
   payload: Record<string, unknown>;
   evidence: Array<Record<string, unknown>>;
+  result?: Record<string, unknown> | null;
+  failure_code?: string | null;
   created_at: string;
 };
 
