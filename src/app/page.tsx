@@ -193,7 +193,8 @@ export default function Home() {
   }, [token]);
 
   useEffect(() => {
-    void loadSavedAnswers();
+    const timer = window.setTimeout(() => void loadSavedAnswers(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadSavedAnswers]);
 
   const loadRecordings = useCallback(async () => {
