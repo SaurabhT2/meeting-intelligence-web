@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
+import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import {
   apiConfigured,
@@ -1236,6 +1236,7 @@ export default function Home() {
         <a className="nav-item" href="#ask"><Sparkles size={17} /> Ask meetings</a>
         <a className="nav-item" href="/commitments"><Check size={17} /> Commitment ledger</a>
         <a className="nav-item" href="/memory"><BrainCircuit size={17} /> Executive memory</a>
+        <a className="nav-item" href="/locations"><MapPin size={17} /> Location intelligence</a>
         <div className="sidebar-bottom"><div className="secure-label"><ShieldCheck size={15} /> Private workspace</div><div className="user-row"><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div><div className="user-meta"><strong>{session.user.email}</strong><span>Personal account</span></div><button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={16} /></button></div></div>
       </aside>
       <section className="main-panel" id="top">
