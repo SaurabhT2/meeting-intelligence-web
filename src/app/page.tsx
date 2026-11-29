@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
-import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult } from "@/lib/api";
+import { apiConfigured, apiRequest, type MeetingDetail, type MeetingNotes, type MeetingNotesJob, type TranscriptionJob, type WorkspaceActionItem, type MeetingSearchResult, type MeetingFolder, type MeetingTag } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes };
@@ -75,6 +75,13 @@ export default function Home() {
   const [actionBusy, setActionBusy] = useState(false);
   const [editingTranscript, setEditingTranscript] = useState(false);
   const [transcriptDraft, setTranscriptDraft] = useState("");
+  const [folders, setFolders] = useState<MeetingFolder[]>([]);
+  const [tags, setTags] = useState<MeetingTag[]>([]);
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [meetingTags, setMeetingTags] = useState<MeetingTag[]>([]);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [newTagName, setNewTagName] = useState("");
+  const [organizationBusy, setOrganizationBusy] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -216,6 +223,20 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [token, loadActions]);
 
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setTimeout(() => {
+      void Promise.all([
+        apiRequest<MeetingFolder[]>("/api/v1/library/folders", token),
+        apiRequest<MeetingTag[]>("/api/v1/library/tags", token),
+      ]).then(([folderRows, tagRows]) => {
+        setFolders(folderRows);
+        setTags(tagRows);
+      }).catch(() => undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [token]);
+
   const hasActiveRecordings = recordings.some((recording) =>
     recording.status === "queued" || recording.status === "processing"
   );
@@ -320,6 +341,14 @@ export default function Home() {
       setTranscriptDraft(result.transcript || "");
       setEditingTranscript(false);
       setMeetingId(result.meeting_id);
+      const [folderInfo, assignedTags] = await Promise.all([
+        apiRequest<{ folder_id: string | null }>(`/api/v1/library/meetings/${result.meeting_id}/folder`, token)
+          .catch(() => ({ folder_id: null })),
+        apiRequest<MeetingTag[]>(`/api/v1/library/meetings/${result.meeting_id}/tags`, token)
+          .catch(() => []),
+      ]);
+      setSelectedFolderId(folderInfo.folder_id);
+      setMeetingTags(assignedTags);
       try {
         const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${result.meeting_id}/notes`, token);
         setNotes(saved.notes);
@@ -510,6 +539,90 @@ export default function Home() {
       setError(e instanceof Error ? e.message : "Meeting search failed.");
     } finally {
       setGlobalSearchBusy(false);
+    }
+  };
+
+  const createFolder = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !newFolderName.trim()) return;
+    setOrganizationBusy(true);
+    try {
+      const folder = await apiRequest<MeetingFolder>("/api/v1/library/folders", token, {
+        method: "POST",
+        body: JSON.stringify({ name: newFolderName.trim() }),
+      });
+      setFolders((current) => [...current, folder].sort((a, b) => a.name.localeCompare(b.name)));
+      setSelectedFolderId(folder.id);
+      if (meeting) {
+        await apiRequest(`/api/v1/library/meetings/${meeting.meeting_id}/folder`, token, {
+          method: "PUT",
+          body: JSON.stringify({ folder_id: folder.id }),
+        });
+      }
+      setNewFolderName("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to create folder.");
+    } finally {
+      setOrganizationBusy(false);
+    }
+  };
+
+  const assignFolder = async (folderId: string) => {
+    if (!token || !meeting) return;
+    const nextId = folderId || null;
+    setOrganizationBusy(true);
+    try {
+      await apiRequest(`/api/v1/library/meetings/${meeting.meeting_id}/folder`, token, {
+        method: "PUT",
+        body: JSON.stringify({ folder_id: nextId }),
+      });
+      setSelectedFolderId(nextId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to update meeting folder.");
+    } finally {
+      setOrganizationBusy(false);
+    }
+  };
+
+  const createTag = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !newTagName.trim()) return;
+    setOrganizationBusy(true);
+    try {
+      const tag = await apiRequest<MeetingTag>("/api/v1/library/tags", token, {
+        method: "POST",
+        body: JSON.stringify({ name: newTagName.trim(), color: null }),
+      });
+      setTags((current) => [...current, tag].sort((a, b) => a.name.localeCompare(b.name)));
+      if (meeting) {
+        await apiRequest(`/api/v1/library/meetings/${meeting.meeting_id}/tags/${tag.id}`, token, { method: "POST" });
+        setMeetingTags((current) => [...current, tag]);
+      }
+      setNewTagName("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to create tag.");
+    } finally {
+      setOrganizationBusy(false);
+    }
+  };
+
+  const toggleTag = async (tag: MeetingTag) => {
+    if (!token || !meeting) return;
+    const assigned = meetingTags.some((item) => item.id === tag.id);
+    setOrganizationBusy(true);
+    try {
+      await apiRequest(
+        `/api/v1/library/meetings/${meeting.meeting_id}/tags/${tag.id}`,
+        token,
+        { method: assigned ? "DELETE" : "POST" },
+      );
+      setMeetingTags((current) => assigned
+        ? current.filter((item) => item.id !== tag.id)
+        : [...current, tag]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to update meeting tags.");
+    } finally {
+      setOrganizationBusy(false);
     }
   };
 
@@ -831,6 +944,37 @@ export default function Home() {
           ) : (
             <><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div><div className="action-row"><button className="secondary compact" onClick={() => setEditingTranscript(true)} disabled={!meeting.transcript}>Edit transcript</button></div></>
           )}
+          <div className="action-row">
+            <div className="field">
+              <label htmlFor="meeting-folder">Folder</label>
+              <select
+                id="meeting-folder"
+                value={selectedFolderId || ""}
+                onChange={(e) => void assignFolder(e.target.value)}
+                disabled={organizationBusy}
+              >
+                <option value="">Unfiled</option>
+                {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+              </select>
+            </div>
+            <form className="field" onSubmit={createFolder}>
+              <label htmlFor="new-folder">New folder</label>
+              <div className="action-row">
+                <input id="new-folder" value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} placeholder="Folder name" />
+                <button className="secondary compact" type="submit" disabled={organizationBusy || !newFolderName.trim()}>Create</button>
+              </div>
+            </form>
+          </div>
+          <div className="action-row">
+            {tags.map((tag) => {
+              const selected = meetingTags.some((item) => item.id === tag.id);
+              return <button key={tag.id} className={selected ? "primary compact" : "secondary compact"} onClick={() => void toggleTag(tag)} disabled={organizationBusy}>{selected ? "✓ " : ""}{tag.name}</button>;
+            })}
+          </div>
+          <form className="action-row" onSubmit={createTag}>
+            <div className="field"><label htmlFor="new-tag">Create tag</label><input id="new-tag" value={newTagName} onChange={(e) => setNewTagName(e.target.value)} placeholder="Tag name" /></div>
+            <button className="secondary compact" type="submit" disabled={organizationBusy || !newTagName.trim()}>Add tag</button>
+          </form>
           <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your local PC agent is processing this request. You can continue using Android or web.</p></div>}</section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>AI-generated meeting intelligence</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p><div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div></section>}
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
