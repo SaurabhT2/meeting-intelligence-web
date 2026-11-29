@@ -96,6 +96,49 @@ export type WorkspaceActionItem = {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  due_state?: "overdue" | "due_today" | "due_soon" | "unscheduled";
+  meeting?: { id: string; title: string; started_at: string | null } | null;
+};
+
+export type WorkflowAction = {
+  id: string;
+  action_type: string;
+  destination: string;
+  status: string;
+  payload: Record<string, unknown>;
+  evidence: Array<Record<string, unknown>>;
+  created_at: string;
+};
+
+export type WorkflowApproval = {
+  id: string;
+  status: string;
+  requested_at: string;
+  action: WorkflowAction;
+};
+
+export type MyActionsDashboard = {
+  items: WorkspaceActionItem[];
+  workflow_actions: WorkflowAction[];
+  pending_approvals: WorkflowApproval[];
+  summary: {
+    overdue: number;
+    due_today: number;
+    due_soon: number;
+    unscheduled: number;
+    open_commitments: number;
+    pending_approvals: number;
+  };
+};
+
+export type WorkspaceNotification = {
+  id: string;
+  notification_type: string;
+  title: string;
+  body: string;
+  payload: Record<string, unknown>;
+  status: "unread" | "read" | "dismissed";
+  created_at: string;
 };
 
 export type MeetingSearchResult = {
