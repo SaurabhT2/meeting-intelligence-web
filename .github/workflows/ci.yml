@@ -19,6 +19,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Install Chromium for browser acceptance tests
+        run: npx playwright install --with-deps chromium
+      - name: Browser functional acceptance
+        run: npm run test:e2e
       - name: ESLint
         run: npm run lint
       - name: TypeScript
