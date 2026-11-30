@@ -80,7 +80,7 @@ function secondsLabel(value: number | null) {
 
 export default function ExecutiveMemoryPage() {
   const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [authReady, setAuthReady] = useState(!supabase);
   const [tab, setTab] = useState<Tab>("overview");
   const [entities, setEntities] = useState<Entity[]>([]);
   const [aliases, setAliases] = useState<MemoryAlias[]>([]);
@@ -116,10 +116,7 @@ export default function ExecutiveMemoryPage() {
   const [supersedeSelection, setSupersedeSelection] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!supabase) {
-      queueMicrotask(() => setAuthReady(true));
-      return;
-    }
+    if (!supabase) return;
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (active) { setSession(data.session); setAuthReady(true); }
