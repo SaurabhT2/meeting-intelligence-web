@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Meeting Intelligence access-control acceptance", () => {
-  test("workspace exposes the sign-in experience to anonymous visitors", async ({ page }) => {
+  test("workspace explains sign-in setup when Supabase is not configured", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("body")).toContainText(/sign in|work email|email/i);
+    await expect(page.locator("body")).toContainText(
+      /add your supabase url and anon key to the web environment to enable sign-in/i,
+    );
   });
 
   test("Executive Memory is private to an authenticated owner", async ({ page }) => {
