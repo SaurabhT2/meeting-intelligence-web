@@ -1,28 +1,25 @@
 "use client";
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import Link from "next/link";
-import { apiRequest, type LocationMeeting, type MemoryEntity, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
+import { apiRequest, type LocationMapView, type LocationMeeting, type MemoryEntity, type LocationPreferences, type LocationSearchResult, type LocationSnapshot, type LocationTravelEvent, type MeetingLocationConsent } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
+import EventsPanel from "./EventsPanel";
+import LocationMap from "./LocationMap";
+import VenuePanel from "./VenuePanel";
+import { button, errorMessage, field, openMapAfterConfirm, panel, primary } from "./shared";
 
-const panel: CSSProperties = { border: "1px solid var(--border, #d8dee8)", borderRadius: 14, padding: 18, background: "var(--panel, #fff)", display: "grid", gap: 12 };
-const field: CSSProperties = { width: "100%", minWidth: 0, border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "10px 12px", background: "var(--background, #fff)", color: "inherit" };
-const button: CSSProperties = { border: "1px solid var(--border, #cbd5e1)", borderRadius: 9, padding: "9px 12px", fontWeight: 600, cursor: "pointer", background: "var(--panel, #fff)", color: "inherit" };
-const primary: CSSProperties = { ...button, background: "#1f4f91", borderColor: "#1f4f91", color: "#fff" };
+type BrowserPoint = { latitude: number; longitude: number; accuracy: number; capturedAt: string };
 
-function getBrowserPosition(highAccuracy: boolean): Promise<{ latitude: number; longitude: number; accuracy: number }> {
+function getBrowserPosition(highAccuracy: boolean): Promise<BrowserPoint> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error("Location is not available in this browser.")); return; }
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }),
+      ({ coords, timestamp }) => resolve({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, capturedAt: new Date(timestamp).toISOString() }),
       (error) => reject(new Error(error.message || "Location permission was not granted.")),
       { enableHighAccuracy: highAccuracy, maximumAge: 0, timeout: 12000 },
     );
   });
-}
-
-function mapUrl(latitude: number, longitude: number): string {
-  return "https://www.openstreetmap.org/?mlat=" + latitude + "&mlon=" + longitude + "#map=16/" + latitude + "/" + longitude;
 }
 
 export default function LocationsPage() {
@@ -33,6 +30,7 @@ export default function LocationsPage() {
   const [consent, setConsent] = useState<MeetingLocationConsent | null>(null);
   const [venue, setVenue] = useState("");
   const [snapshots, setSnapshots] = useState<LocationSnapshot[]>([]);
+  const [mapView, setMapView] = useState<LocationMapView | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<LocationSearchResult[]>([]);
   const [timeline, setTimeline] = useState<LocationTravelEvent[]>([]);
@@ -52,12 +50,21 @@ export default function LocationsPage() {
     const clean = id.trim();
     if (!clean) return;
     const encoded = encodeURIComponent(clean);
-    const pair = await Promise.all([
+    const triple = await Promise.all([
       request<LocationSnapshot[]>("/api/v1/locations/meetings/" + encoded + "/snapshots"),
       request<MeetingLocationConsent | null>("/api/v1/locations/meetings/" + encoded + "/consent"),
+      request<LocationMapView>("/api/v1/locations/meetings/" + encoded + "/map"),
     ]);
-    setSnapshots(pair[0]);
-    setConsent(pair[1]);
+    setSnapshots(triple[0]);
+    setConsent(triple[1]);
+    setMapView(triple[2]);
+  }, [request]);
+
+  const refreshMap = useCallback(async (id: string) => {
+    const clean = id.trim();
+    if (!clean) return;
+    try { setMapView(await request<LocationMapView>("/api/v1/locations/meetings/" + encodeURIComponent(clean) + "/map")); }
+    catch (error) { setStatus(errorMessage(error, "Unable to refresh the location map.")); }
   }, [request]);
 
   useEffect(() => {
@@ -117,6 +124,7 @@ export default function LocationsPage() {
         { method: "PUT", body: JSON.stringify({ enabled, allow_exact: allowExact }) },
       );
       setConsent(value);
+      void refreshMap(meetingId);
       setStatus(enabled ? "Meeting location consent saved." : "Meeting consent revoked. Existing snapshots were retained.");
     } catch (error) { setStatus(error instanceof Error ? error.message : "Unable to update meeting consent."); }
     finally { setBusy(false); }
@@ -128,7 +136,7 @@ export default function LocationsPage() {
     setBusy(true);
     try {
       const exactRequested = preferences.allow_exact && consent.allow_exact;
-      let point: { latitude: number; longitude: number; accuracy: number } | null = null;
+      let point: BrowserPoint | null = null;
       if (!venueOnly) {
         try { point = await getBrowserPosition(exactRequested); }
         catch (error) { if (!venue.trim()) throw error; }
@@ -146,11 +154,13 @@ export default function LocationsPage() {
         "/api/v1/locations/meetings/" + encodeURIComponent(meetingId.trim()) + "/snapshots",
         { method: "POST", body: JSON.stringify({
           boundary, precision, latitude, longitude, venue_label: venue.trim() || null,
+          captured_at: point ? point.capturedAt : undefined,
           source: point ? "device_location" : "manual", idempotency_key: crypto.randomUUID(),
         }) },
       );
       setSnapshots((current) => [...current.filter((item) => item.boundary !== boundary), snapshot]);
       setStatus("Saved " + snapshot.precision + " " + boundary + " snapshot.");
+      void refreshMap(meetingId);
     } catch (error) { setStatus(error instanceof Error ? error.message : "Unable to save location snapshot."); }
     finally { setBusy(false); }
   }
@@ -232,7 +242,7 @@ export default function LocationsPage() {
     setBusy(true);
     try {
       await request("/api/v1/locations", { method: "DELETE" });
-      setPreferences(null); setConsent(null); setSnapshots([]); setResults([]); setTimeline([]); setBriefing(null);
+      setPreferences(null); setConsent(null); setSnapshots([]); setMapView(null); setResults([]); setTimeline([]); setBriefing(null);
       setStatus("All location data deleted. Meeting content and recordings were retained.");
     } catch (error) { setStatus(error instanceof Error ? error.message : "Unable to delete location data."); }
     finally { setBusy(false); }
@@ -243,7 +253,7 @@ export default function LocationsPage() {
     setBusy(true);
     try {
       await request("/api/v1/locations/meetings/" + encodeURIComponent(meetingId.trim()), { method: "DELETE" });
-      setSnapshots([]); setConsent(null);
+      setSnapshots([]); setConsent(null); setMapView(null);
       setStatus("Meeting location data deleted. The meeting and recording were retained.");
     } catch (error) { setStatus(error instanceof Error ? error.message : "Unable to delete meeting location data."); }
     finally { setBusy(false); }
@@ -267,8 +277,8 @@ export default function LocationsPage() {
 
       <section style={panel}>
         <h2 style={{ margin: 0 }}>Meeting location</h2>
-        <select style={field} value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setConsent(null); setSnapshots([]); }}><option value="">Choose an existing meeting</option>{meetings.map((meeting) => <option key={meeting.id} value={meeting.id}>{meeting.title || "Untitled meeting"} · {meeting.started_at || meeting.id}</option>)}</select>
-        <input style={field} value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setConsent(null); setSnapshots([]); }} placeholder="Or paste a meeting UUID" />
+        <select style={field} value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setConsent(null); setSnapshots([]); setMapView(null); }}><option value="">Choose an existing meeting</option>{meetings.map((meeting) => <option key={meeting.id} value={meeting.id}>{meeting.title || "Untitled meeting"} · {meeting.started_at || meeting.id}</option>)}</select>
+        <input style={field} value={meetingId} onChange={(event) => { setMeetingId(event.target.value); setConsent(null); setSnapshots([]); setMapView(null); }} placeholder="Or paste a meeting UUID" />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button style={button} disabled={!meetingId.trim() || busy} onClick={() => void loadMeeting(meetingId)}>Load meeting</button>
           <label><input type="checkbox" checked={consent?.enabled ?? false} disabled={!preferences?.enabled || !meetingId.trim() || busy} onChange={(event) => void saveMeetingConsent(event.target.checked, false)} /> I consent to location tagging for this meeting</label>
@@ -283,7 +293,6 @@ export default function LocationsPage() {
         </div>
         {snapshots.map((item) => <article key={item.id} style={{ borderTop: "1px solid var(--border, #e2e8f0)", paddingTop: 10 }}>
           <strong>{item.boundary.toUpperCase()} · {item.precision}</strong><div style={{ fontSize: 13, color: "var(--muted, #64748b)" }}>{item.venue_label || item.captured_at} · {item.source}</div>
-          {item.latitude !== null && item.longitude !== null && <a href={mapUrl(item.latitude, item.longitude)} target="_blank" rel="noreferrer">Open map</a>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             <select style={field} value={associationType} onChange={(event) => { setAssociationType(event.target.value as "account" | "project"); setEntityId(""); }}><option value="account">Account</option><option value="project">Project</option></select>
             <select style={field} value={entityId} onChange={(event) => setEntityId(event.target.value)}>
@@ -296,12 +305,13 @@ export default function LocationsPage() {
           </div>
         </article>)}
         {snapshots.length === 0 && <p style={{ color: "var(--muted, #64748b)", margin: 0 }}>No location snapshots loaded.</p>}
+        {mapView && <LocationMap view={mapView} />}
       </section>
 
       <section style={panel}>
         <h2 style={{ margin: 0 }}>Location search</h2>
         <div style={{ display: "flex", gap: 8 }}><input style={field} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search venue, meeting title, account or project" /><button style={primary} disabled={!preferences?.enabled || busy} onClick={() => void runSearch()}>Search</button></div>
-        {results.map((item) => <div key={item.id} style={{ borderTop: "1px solid var(--border, #e2e8f0)", paddingTop: 8 }}><strong>{item.meeting_title || "Meeting"} · {item.venue_label || item.boundary}</strong><div style={{ fontSize: 13, color: "var(--muted, #64748b)" }}>{item.captured_at}{item.entity_name ? " · " + item.entity_name : ""}</div>{item.latitude !== null && item.longitude !== null && <a href={mapUrl(item.latitude, item.longitude)} target="_blank" rel="noreferrer">Open map</a>}</div>)}
+        {results.map((item) => { const { latitude, longitude } = item; return <div key={item.id} style={{ borderTop: "1px solid var(--border, #e2e8f0)", paddingTop: 8 }}><strong>{item.meeting_title || "Meeting"} · {item.venue_label || item.boundary}</strong><div style={{ fontSize: 13, color: "var(--muted, #64748b)" }}>{item.captured_at}{item.entity_name ? " · " + item.entity_name : ""}</div>{latitude !== null && longitude !== null && <button type="button" style={{ ...button, padding: "4px 8px", marginLeft: 8 }} onClick={() => openMapAfterConfirm(latitude, longitude)}>Open map</button>}</div>; })}
       </section>
 
       <section style={panel}>
@@ -320,6 +330,13 @@ export default function LocationsPage() {
         {timeline.map((item) => <div key={item.id} style={{ borderTop: "1px solid var(--border, #e2e8f0)", paddingTop: 8 }}><strong>{item.boundary.toUpperCase()} · {item.venue_label || item.captured_at}</strong><div style={{ color: "var(--muted, #64748b)", fontSize: 13 }}>{item.straight_line_distance_from_previous_meters == null ? "First captured point" : Math.round(item.straight_line_distance_from_previous_meters) + " m straight-line from previous point"}</div></div>)}
         <p style={{ margin: 0, fontSize: 12, color: "var(--muted, #64748b)" }}>Distances are straight-line estimates, not driving or walking routes.</p>
       </section>
+
+      <VenuePanel
+        request={request} enabled={preferences?.enabled ?? false} snapshots={snapshots} busy={busy} setBusy={setBusy} setStatus={setStatus}
+        onSnapshotUpdated={(updated) => { setSnapshots((current) => current.map((item) => item.id === updated.id ? updated : item)); void refreshMap(meetingId); }}
+      />
+
+      <EventsPanel request={request} enabled={preferences?.enabled ?? false} meetingId={meetingId} busy={busy} setBusy={setBusy} setStatus={setStatus} />
 
       <section style={panel}>
         <h2 style={{ margin: 0 }}>Export and deletion</h2><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={button} onClick={() => void exportData()}>Export location data</button><button style={{ ...button, color: "#b91c1c" }} disabled={busy} onClick={() => void deleteAll()}>Delete all location data</button></div>

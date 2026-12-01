@@ -259,3 +259,33 @@ export type LocationTravelEvent = LocationSnapshot & {
 export type LocationMeeting = { id: string; title: string | null; started_at: string | null; ended_at: string | null; source: string };
 
 export type MemoryEntity = { id: string; entity_type: "person" | "account" | "project" | "topic"; canonical_name: string; lifecycle_state: "active" | "archived"; attributes: Record<string, unknown> };
+
+export type LocationVenue = { id: string; owner_id: string; name: string; latitude: number; longitude: number; radius_meters: number; created_at: string };
+export type LocationVenueSuggestion = { venue_id: string; name: string; distance_meters: number; within_radius: boolean };
+export type LocationMapPoint = {
+  boundary: "start" | "end"; latitude: number; longitude: number; precision: "approximate" | "exact";
+  venue_label: string | null; captured_at: string | null; x: number; y: number;
+  uncertainty_meters: number | null; uncertainty_fraction: number | null;
+};
+export type LocationMapView = {
+  meeting_id: string; status: "ok" | "no_location" | "consent_required"; basemap: "none"; handoff_disclosure: string;
+  points: LocationMapPoint[]; labels: { boundary: "start" | "end" | null; venue_label: string | null }[];
+  extent_meters: number | null; scale_bar_meters: number | null; scale_bar_fraction: number | null;
+  straight_line_distance_meters: number | null;
+};
+export type LocationEventKind = "conference" | "offsite";
+export type LocationEvent = {
+  id: string; owner_id: string; name: string; kind: LocationEventKind; starts_on: string; ends_on: string;
+  timezone: string; venue_label: string | null; created_at: string; meeting_count: number;
+};
+export type LocationEventBriefingMeeting = {
+  meeting_id: string; title: string | null; started_at: string | null; ended_at: string | null;
+  snapshots: { boundary: "start" | "end"; precision: string | null; venue_label: string | null; captured_at: string | null }[];
+};
+export type LocationEventBriefing = {
+  event: LocationEvent; meeting_count: number;
+  days: { date: string; outside_event_window: boolean; meetings: LocationEventBriefingMeeting[]; venues: string[] }[];
+  undated_meetings: LocationEventBriefingMeeting[]; venues: string[];
+  linked_entities: { entity_id: string; name: string | null; association_type: string | null; meeting_count: number }[];
+  inference_policy: string;
+};
