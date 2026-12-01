@@ -75,7 +75,7 @@ function resolveAudioContentType(file: File): string | null {
 
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
-  const [featureFlags, setFeatureFlags] = useState<FeatureFlags | null>(null);
+  const [featureFlagsState, setFeatureFlagsState] = useState<{ token: string; flags: FeatureFlags | null } | null>(null);
   const [email, setEmail] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -211,12 +211,14 @@ export default function Home() {
   const token = session?.access_token;
   const sessionId = session?.user.id;
 
+  const featureFlags = token && featureFlagsState?.token === token ? featureFlagsState.flags : null;
+
   useEffect(() => {
     let active = true;
-    if (!token) { setFeatureFlags(null); return; }
+    if (!token) return;
     void getFeatureFlags(token)
-      .then((flags) => { if (active) setFeatureFlags(flags); })
-      .catch(() => { if (active) setFeatureFlags(null); });
+      .then((flags) => { if (active) setFeatureFlagsState({ token, flags }); })
+      .catch(() => { if (active) setFeatureFlagsState({ token, flags: null }); });
     return () => { active = false; };
   }, [token]);
 
