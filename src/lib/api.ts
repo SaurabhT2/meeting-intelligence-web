@@ -323,3 +323,16 @@ export type LocationEventBriefing = {
   linked_entities: { entity_id: string; name: string | null; association_type: string | null; meeting_count: number }[];
   inference_policy: string;
 };
+
+
+export type FeatureFlags = {
+  live_transcription: boolean;
+  shared_gpu_transcription: boolean;
+  meeting_notes: boolean;
+  meeting_assistant: boolean;
+  cloud_inference: boolean;
+};
+
+export async function getFeatureFlags(accessToken: string): Promise<FeatureFlags> {
+  return apiRequest<FeatureFlags>("/api/v1/features", accessToken);
+}
