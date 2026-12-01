@@ -2,7 +2,7 @@ name: Web CI
 
 on:
   push:
-    branches: [main, "feature/phase4-5-executive-memory-agents", "feature/phase6-location-intelligence"]
+    branches: [main, "feature/phase4-5-executive-memory-agents", "feature/phase6-location-intelligence", "feature/phase6-consolidated"]
   pull_request:
     branches: [main, "feature/phase4-5-executive-memory-agents"]
   workflow_dispatch:
