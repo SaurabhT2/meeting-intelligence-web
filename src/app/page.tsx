@@ -8,6 +8,8 @@ import type { Session } from "@supabase/supabase-js";
 import {
   apiConfigured,
   apiRequest,
+  getFeatureFlags,
+  type FeatureFlags,
   type MeetingDetail,
   type MeetingNotes,
   type MeetingNotesJob,
@@ -73,6 +75,7 @@ function resolveAudioContentType(file: File): string | null {
 
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
+  const [featureFlagsState, setFeatureFlagsState] = useState<{ token: string; flags: FeatureFlags | null } | null>(null);
   const [email, setEmail] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -207,6 +210,17 @@ export default function Home() {
 
   const token = session?.access_token;
   const sessionId = session?.user.id;
+
+  const featureFlags = token && featureFlagsState?.token === token ? featureFlagsState.flags : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!token) return;
+    void getFeatureFlags(token)
+      .then((flags) => { if (active) setFeatureFlagsState({ token, flags }); })
+      .catch(() => { if (active) setFeatureFlagsState({ token, flags: null }); });
+    return () => { active = false; };
+  }, [token]);
 
   const loadSavedAnswers = useCallback(async () => {
     if (!token) {
@@ -1278,7 +1292,7 @@ export default function Home() {
               </div>
             </div>}
             <div className="field"><label htmlFor="assistant-question">{assistantScope === "selected" ? "What should the report focus on?" : "What would you like to know?"}</label><textarea id="assistant-question" rows={3} maxLength={3500} value={assistantQuestion} onChange={e => setAssistantQuestion(e.target.value)} placeholder={assistantScope === "selected" ? "Prepare an executive update for the product launch…" : "What decisions did we make about the launch? Who owns the next steps?"} /></div>
-            <button className="primary" type="submit" disabled={!apiConfigured || assistantBusy || assistantQuestion.trim().length < 3 || (assistantScope === "selected" && selectedReportMeetingIds.length === 0)}>{assistantBusy ? <><LoaderCircle className="spin" size={17} /> {assistantScope === "selected" ? "Preparing report…" : "Searching your meetings…"}</> : <><Sparkles size={17} /> {assistantScope === "selected" ? "Generate report" : "Ask meetings"}</>}</button>
+            <button className="primary" type="submit" disabled={!apiConfigured || featureFlags?.meeting_assistant !== true || assistantBusy || assistantQuestion.trim().length < 3 || (assistantScope === "selected" && selectedReportMeetingIds.length === 0)}>{assistantBusy ? <><LoaderCircle className="spin" size={17} /> {assistantScope === "selected" ? "Preparing report…" : "Searching your meetings…"}</> : <><Sparkles size={17} /> {assistantScope === "selected" ? "Generate report" : "Ask meetings"}</>}</button>
           </form>
           {assistantError && <div className="notice recording-notice"><CircleAlert size={16} /> {assistantError}</div>}
           <div className="meeting-preview">
@@ -1327,14 +1341,14 @@ export default function Home() {
           </section>
           <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
             <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
-            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div><div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
+            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div><div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
         </div>
         <section className="panel automation-panel">
           <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Automatic meeting summaries</h3><p>Optional, opt-in workflow</p></div></div></div>
           <label className="toggle-row">
             <span><strong>Generate a summary after transcription</strong><small>Generating notes sends transcript text to your configured notes inference endpoint. Its location and retention are controlled by your workspace configuration.</small></span>
-            <input type="checkbox" checked={autoGenerateNotes} disabled={preferencesBusy} onChange={(e) => void updateAutoGenerateNotes(e.target.checked)} />
+            <input type="checkbox" checked={autoGenerateNotes} disabled={preferencesBusy || featureFlags?.meeting_notes !== true} onChange={(e) => void updateAutoGenerateNotes(e.target.checked)} />
           </label>
         </section>
         <section className="panel recordings-panel" id="recordings">
@@ -1637,7 +1651,7 @@ export default function Home() {
             </form>
             {humanNotes.map((note) => <p key={note.id} className="notes-summary">{note.body}</p>)}
           </section>
-          <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your configured notes worker is processing this request. You can continue using Android or web.</p></div>}</section>}
+          <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your configured notes worker is processing this request. You can continue using Android or web.</p></div>}</section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>{notesTemplates.find((item) => item.id === selectedNotesTemplateId)?.name || "AI-generated meeting intelligence"}</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
           {notes.sections && notes.sections.length > 0 ? (
             <div className="notes-columns">
