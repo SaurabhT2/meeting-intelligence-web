@@ -1570,6 +1570,9 @@ export default function Home() {
           )}
         </section>
         {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Download original audio</button></div><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+          {meeting.segments.length > 0 && meeting.speakers.length === 0 && (
+            <p role="status" aria-live="polite">Speaker labels are unavailable for this recording. The transcript is still available.</p>
+          )}
           {editingTranscript ? (
             <div className="field"><label htmlFor="transcript-edit">Edit transcript</label><textarea id="transcript-edit" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} rows={12} /><div className="action-row"><button className="primary compact" onClick={() => void saveTranscript()} disabled={busy || !transcriptDraft.trim()}>Save transcript</button><button className="secondary compact" onClick={() => { setTranscriptDraft(meeting.transcript || ""); setEditingTranscript(false); }}>Cancel</button></div></div>
           ) : (
