@@ -61,6 +61,27 @@ export type TranscriptionJob = {
   requested_model: string | null;
 };
 
+export class ApiRequestError extends Error {
+  readonly code: string;
+  readonly retryable: boolean;
+  readonly requestId: string | null;
+  readonly status: number;
+
+  constructor(message: string, details: {
+    code: string;
+    retryable: boolean;
+    requestId: string | null;
+    status: number;
+  }) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.code = details.code;
+    this.retryable = details.retryable;
+    this.requestId = details.requestId;
+    this.status = details.status;
+  }
+}
+
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
 
 export async function apiRequest<T>(path: string, accessToken: string, init: RequestInit = {}): Promise<T> {
@@ -76,8 +97,21 @@ export async function apiRequest<T>(path: string, accessToken: string, init: Req
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
+    const structured = payload?.error;
     const detail = payload?.detail;
-    throw new Error(typeof detail === "string" ? detail : detail?.message || detail?.code || `Request failed (${response.status})`);
+    const message = typeof structured?.message === "string"
+      ? structured.message
+      : typeof detail === "string"
+        ? detail
+        : detail?.message || detail?.code || `Request failed (${response.status})`;
+    throw new ApiRequestError(message, {
+      code: typeof structured?.code === "string" ? structured.code : `HTTP_${response.status}`,
+      retryable: structured?.retryable === true,
+      requestId: typeof payload?.request_id === "string"
+        ? payload.request_id
+        : response.headers.get("x-request-id"),
+      status: response.status,
+    });
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
