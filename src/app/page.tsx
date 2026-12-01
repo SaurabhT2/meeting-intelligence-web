@@ -79,6 +79,7 @@ export default function Home() {
   const [verificationCode, setVerificationCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [uploadConsent, setUploadConsent] = useState(false);
   const [language, setLanguage] = useState("");
   const [selectedAsrModel, setSelectedAsrModel] = useState("medium");
   const [customVocabulary, setCustomVocabulary] = useState("");
@@ -658,6 +659,10 @@ export default function Home() {
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !supabase || !file) return;
+    if (!uploadConsent) {
+      setError("Confirm that the original audio will be uploaded from this device to your private workspace for GPU processing.");
+      return;
+    }
     if (file.size > MAX_AUDIO_BYTES) {
       setError("This Supabase Free workspace accepts audio files up to 50 MiB. Choose a smaller file.");
       return;
@@ -1312,10 +1317,11 @@ export default function Home() {
         </section>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <div className="content-grid">
-          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Upload audio for private server-side processing.</p></div></div><span className="step-label">01 / AUDIO</span></div>
-            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" onChange={e => setFile(e.target.files?.[0] || null)} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
+          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
+            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); }} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
               <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div><div className="field"><label htmlFor="custom-vocabulary">Custom vocabulary (optional)</label><input id="custom-vocabulary" maxLength={2000} value={customVocabulary} onChange={e => setCustomVocabulary(e.target.value)} placeholder="Names, acronyms, product terms, technical vocabulary…" /><small>Passed as a transcription prompt to improve recognition of domain-specific terms.</small></div>
-              <button className="primary" disabled={!file || busy || !apiConfigured}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
+              <label className="field"><input type="checkbox" checked={uploadConsent} onChange={e => setUploadConsent(e.target.checked)} /> I agree to upload the original audio from this device to my private Meeting Intelligence workspace for processing by my configured GPU worker. Transcript and meeting metadata will also be stored in the workspace.</label>
+              <button className="primary" disabled={!file || !uploadConsent || busy || !apiConfigured}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
             </form>
             {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
           </section>
