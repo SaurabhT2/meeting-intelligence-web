@@ -1,0 +1,291 @@
+export type MeetingDetail = {
+  meeting_id: string;
+  title: string;
+  source: string;
+  started_at: string | null;
+  ended_at: string | null;
+  transcript_id: string | null;
+  transcript: string | null;
+  language: string | null;
+  model: string | null;
+  segments: Array<Record<string, unknown>>;
+  speakers: Array<Record<string, unknown>>;
+  diarization_provider: string | null;
+  diarization_model: string | null;
+  created_at: string;
+};
+
+export type MeetingNotes = {
+  title: string;
+  executive_summary: string;
+  key_points: Array<{ text: string; start_seconds?: number | null }>;
+  decisions: Array<{ text: string; rationale?: string | null; start_seconds?: number | null }>;
+  action_items: Array<{ text: string; owner?: string | null; due_date?: string | null; status: string; start_seconds?: number | null }>;
+  open_questions: Array<{ text: string; start_seconds?: number | null }>;
+  participants: string[];
+  sections?: Array<{
+    key: string;
+    heading: string;
+    items: Array<{
+      text: string;
+      start_seconds?: number | null;
+      owner?: string | null;
+      due_date?: string | null;
+      rationale?: string | null;
+      status?: string | null;
+    }>;
+  }>;
+};
+
+export type MeetingNotesJob = {
+  meeting_id: string;
+  job_id: string | null;
+  status: "not_started" | "queued" | "processing" | "succeeded" | "failed" | "cancelled";
+  artifact_id: string | null;
+  generated_by: string | null;
+  error_code: string | null;
+  template_id?: string | null;
+};
+
+export type TranscriptionJob = {
+  job_id: string;
+  status: "upload_pending" | "queued" | "processing" | "succeeded" | "failed" | "cancelled";
+  source: string;
+  created_at: string;
+  updated_at: string;
+  provider: string | null;
+  error_code: string | null;
+  meeting_id: string | null;
+  transcript_id: string | null;
+  language: string | null;
+  requested_model: string | null;
+};
+
+const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
+
+export async function apiRequest<T>(path: string, accessToken: string, init: RequestInit = {}): Promise<T> {
+  if (!apiBase) throw new Error("Set NEXT_PUBLIC_API_BASE_URL before connecting to the backend.");
+  const response = await fetch(`${apiBase}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const detail = payload?.detail;
+    throw new Error(typeof detail === "string" ? detail : detail?.message || detail?.code || `Request failed (${response.status})`);
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export const apiConfigured = Boolean(apiBase);
+
+export type WorkspaceActionItem = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  text: string;
+  assignee: string | null;
+  due_date: string | null;
+  status: "open" | "done" | "dropped";
+  evidence_start_seconds: number | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  due_state?: "overdue" | "due_today" | "due_soon" | "unscheduled";
+  meeting?: { id: string; title: string; started_at: string | null } | null;
+};
+
+export type WorkflowAction = {
+  id: string;
+  action_type: string;
+  destination: string;
+  status: string;
+  payload: Record<string, unknown>;
+  evidence: Array<Record<string, unknown>>;
+  result?: Record<string, unknown> | null;
+  failure_code?: string | null;
+  created_at: string;
+};
+
+export type WorkflowApproval = {
+  id: string;
+  status: string;
+  requested_at: string;
+  action: WorkflowAction;
+};
+
+export type MyActionsDashboard = {
+  items: WorkspaceActionItem[];
+  workflow_actions: WorkflowAction[];
+  pending_approvals: WorkflowApproval[];
+  summary: {
+    overdue: number;
+    due_today: number;
+    due_soon: number;
+    due_later: number;
+    unscheduled: number;
+    open_commitments: number;
+    pending_approvals: number;
+  };
+};
+
+export type WorkspaceNotification = {
+  id: string;
+  notification_type: string;
+  title: string;
+  body: string;
+  payload: Record<string, unknown>;
+  status: "unread" | "read" | "dismissed";
+  created_at: string;
+};
+
+export type MeetingSearchResult = {
+  meeting_id: string;
+  title: string;
+  snippet: string;
+  rank: number;
+  created_at: string;
+};
+
+export type MeetingFolder = {
+  id: string;
+  owner_id: string;
+  name: string;
+  created_at: string;
+};
+
+export type MeetingTag = {
+  id: string;
+  owner_id: string;
+  name: string;
+  color: string | null;
+  created_at: string;
+};
+
+export type NotesTemplate = {
+  id: string;
+  owner_id: string | null;
+  name: string;
+  description: string;
+  prompt: string;
+  sections: Array<{ key: string; heading: string }>;
+  is_builtin: boolean;
+  created_at: string;
+};
+
+export type WorkspaceHumanNote = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  start_seconds: number | null;
+  body: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MeetingIntelligencePreferences = {
+  owner_id: string;
+  auto_generate_notes: boolean;
+  default_template_id: string | null;
+  updated_at: string;
+};
+
+export type MeetingAudioDownload = {
+  url: string;
+  expires_in_seconds: number;
+};
+
+
+export type LocationPreferences = {
+  owner_id: string;
+  enabled: boolean;
+  allow_exact: boolean;
+  consent_version: string;
+  updated_at: string;
+};
+
+export type MeetingLocationConsent = {
+  owner_id: string;
+  meeting_id: string;
+  enabled: boolean;
+  allow_exact: boolean;
+  consent_version: string;
+  consented_at: string | null;
+  revoked_at: string | null;
+};
+
+export type LocationSnapshot = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  boundary: "start" | "end";
+  precision: "approximate" | "exact";
+  latitude: number | null;
+  longitude: number | null;
+  venue_label: string | null;
+  captured_at: string;
+  source: "device_location" | "manual";
+  consent_version: string;
+};
+
+export type LocationSearchResult = {
+  id: string;
+  meeting_id: string;
+  boundary: "start" | "end";
+  precision_level: "approximate" | "exact";
+  latitude: number | null;
+  longitude: number | null;
+  venue_label: string | null;
+  captured_at: string;
+  source: "device_location" | "manual";
+  meeting_title: string | null;
+  meeting_started_at: string | null;
+  meeting_ended_at: string | null;
+  entity_id: string | null;
+  entity_name: string | null;
+  association_type: "account" | "project" | null;
+  distance_meters: number | null;
+};
+
+export type LocationTravelEvent = LocationSnapshot & {
+  straight_line_distance_from_previous_meters: number | null;
+};
+
+export type LocationMeeting = { id: string; title: string | null; started_at: string | null; ended_at: string | null; source: string };
+
+export type MemoryEntity = { id: string; entity_type: "person" | "account" | "project" | "topic"; canonical_name: string; lifecycle_state: "active" | "archived"; attributes: Record<string, unknown> };
+
+export type LocationVenue = { id: string; owner_id: string; name: string; latitude: number; longitude: number; radius_meters: number; created_at: string };
+export type LocationVenueSuggestion = { venue_id: string; name: string; distance_meters: number; within_radius: boolean };
+export type LocationMapPoint = {
+  boundary: "start" | "end"; latitude: number; longitude: number; precision: "approximate" | "exact";
+  venue_label: string | null; captured_at: string | null; x: number; y: number;
+  uncertainty_meters: number | null; uncertainty_fraction: number | null;
+};
+export type LocationMapView = {
+  meeting_id: string; status: "ok" | "no_location" | "consent_required"; basemap: "none"; handoff_disclosure: string;
+  points: LocationMapPoint[]; labels: { boundary: "start" | "end" | null; venue_label: string | null }[];
+  extent_meters: number | null; scale_bar_meters: number | null; scale_bar_fraction: number | null;
+  straight_line_distance_meters: number | null;
+};
+export type LocationEventKind = "conference" | "offsite";
+export type LocationEvent = {
+  id: string; owner_id: string; name: string; kind: LocationEventKind; starts_on: string; ends_on: string;
+  timezone: string; venue_label: string | null; created_at: string; meeting_count: number;
+};
+export type LocationEventBriefingMeeting = {
+  meeting_id: string; title: string | null; started_at: string | null; ended_at: string | null;
+  snapshots: { boundary: "start" | "end"; precision: string | null; venue_label: string | null; captured_at: string | null }[];
+};
+export type LocationEventBriefing = {
+  event: LocationEvent; meeting_count: number;
+  days: { date: string; outside_event_window: boolean; meetings: LocationEventBriefingMeeting[]; venues: string[] }[];
+  undated_meetings: LocationEventBriefingMeeting[]; venues: string[];
+  linked_entities: { entity_id: string; name: string | null; association_type: string | null; meeting_count: number }[];
+  inference_policy: string;
+};
