@@ -32,9 +32,20 @@ type Relationship = {
   id: string; source_entity_id: string; target_entity_id: string; relationship_type: string; provenance: string;
 };
 type DecisionLink = { id: string; newer_decision_id: string; superseded_decision_id: string; change_note: string; created_at: string };
+type PriorityStatus = "proposed" | "active" | "at_risk" | "paused" | "achieved" | "dropped";
+type Priority = {
+  id: string; owner_id: string; title: string; description: string | null; status: PriorityStatus;
+  target_date: string | null; entity_id: string | null; status_changed_at: string; closed_at: string | null;
+  created_at: string; updated_at: string;
+};
+type PriorityEvent = {
+  id: string; owner_id: string; priority_id: string; from_status: PriorityStatus | null;
+  to_status: PriorityStatus; note: string | null; created_at: string;
+};
+
 type MemoryAlias = { id: string; entity_id: string; alias: string };
 type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
-type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
+type Tab = "overview" | "decisions" | "priorities" | "observations" | "entities" | "timeline";
 type RetentionPolicy = {
   retention_days: number;
   cleanup_schedule_utc: string;
@@ -86,6 +97,15 @@ export default function ExecutiveMemoryPage() {
   const [aliases, setAliases] = useState<MemoryAlias[]>([]);
   const [observations, setObservations] = useState<Observation[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [priorities, setPriorities] = useState<Priority[]>([]);
+  const [priorityTitle, setPriorityTitle] = useState("");
+  const [priorityDescription, setPriorityDescription] = useState("");
+  const [priorityTargetDate, setPriorityTargetDate] = useState("");
+  const [priorityEntityId, setPriorityEntityId] = useState("");
+  const [priorityNotes, setPriorityNotes] = useState<Record<string, string>>({});
+  const [priorityEvents, setPriorityEvents] = useState<Record<string, PriorityEvent[]>>({});
+  const [priorityEventsOpen, setPriorityEventsOpen] = useState<string | null>(null);
+
   const [decisionLinks, setDecisionLinks] = useState<DecisionLink[]>([]);
   const [ingestionRuns, setIngestionRuns] = useState<IngestionRun[]>([]);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
@@ -134,7 +154,7 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow] = await Promise.all([
+      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, priorityRows] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<MemoryAlias[]>("/api/v1/memory/aliases?limit=500", token).catch(() => []),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
@@ -145,11 +165,13 @@ export default function ExecutiveMemoryPage() {
         apiRequest<DecisionLink[]>("/api/v1/memory/decision-links?limit=200", token).catch(() => []),
         apiRequest<IngestionRun[]>("/api/v1/memory/ingestion-runs?limit=100", token).catch(() => []),
         apiRequest<RetentionPolicy>("/api/v1/memory/retention", token).catch(() => null),
+        apiRequest<Priority[]>("/api/v1/memory/priorities?limit=200", token).catch(() => []),
       ]);
       setEntities(entityRows);
       setAliases(aliasRows);
       setObservations(observationRows);
       setDecisions(decisionRows);
+      setPriorities(priorityRows);
       setDecisionLinks(decisionLinkRows);
       setIngestionRuns(ingestionRunRows);
       setTimeline(timelineRows);
@@ -174,6 +196,60 @@ export default function ExecutiveMemoryPage() {
   const pendingDecisions = decisions.filter((decision) => decision.status === "proposed");
   const entityNameById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.canonical_name])), [entities]);
   const decisionTitleById = useMemo(() => new Map(decisions.map((decision) => [decision.id, decision.title])), [decisions]);
+
+  const createPriority = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !priorityTitle.trim()) return;
+    setBusyId("priority-create"); setError(""); setNotice("");
+    try {
+      const created = await apiRequest<Priority>("/api/v1/memory/priorities", token, {
+        method: "POST",
+        body: JSON.stringify({
+          title: priorityTitle.trim(),
+          description: priorityDescription.trim() || null,
+          target_date: priorityTargetDate || null,
+          entity_id: priorityEntityId || null,
+        }),
+      });
+      setPriorities((current) => [created, ...current]);
+      setPriorityTitle(""); setPriorityDescription(""); setPriorityTargetDate(""); setPriorityEntityId("");
+      setNotice("Strategic priority created.");
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const transitionPriority = async (item: Priority, to_status: PriorityStatus) => {
+    if (!token || to_status === item.status) return;
+    setBusyId(item.id); setError(""); setNotice("");
+    try {
+      const updated = await apiRequest<Priority>(`/api/v1/memory/priorities/${item.id}/transition`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          expected_status: item.status,
+          to_status,
+          note: priorityNotes[item.id]?.trim() || null,
+        }),
+      });
+      setPriorities((current) => current.map((row) => row.id === updated.id ? updated : row));
+      setNotice(`Priority moved to ${updated.status.replaceAll("_", " ")}.`);
+      if (priorityEvents[item.id]) {
+        const events = await apiRequest<PriorityEvent[]>(`/api/v1/memory/priorities/${item.id}/events`, token);
+        setPriorityEvents((current) => ({ ...current, [item.id]: events }));
+      }
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const togglePriorityEvents = async (item: Priority) => {
+    if (!token) return;
+    if (priorityEventsOpen === item.id) { setPriorityEventsOpen(null); return; }
+    setPriorityEventsOpen(item.id);
+    if (priorityEvents[item.id]) return;
+    try {
+      const events = await apiRequest<PriorityEvent[]>(`/api/v1/memory/priorities/${item.id}/events`, token);
+      setPriorityEvents((current) => ({ ...current, [item.id]: events }));
+    } catch (e) { setError(message(e)); }
+  };
 
   const createEntity = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -417,7 +493,7 @@ export default function ExecutiveMemoryPage() {
     </section>
     <nav className={styles.tabs} aria-label="Executive Memory sections">
       {([
-        ["overview", "Overview"], ["decisions", "Decision ledger"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
+        ["overview", "Overview"], ["decisions", "Decision ledger"], ["priorities", "Strategic priorities"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
       ] as [Tab, string][]).map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? styles.selected : ""}>{label}</button>)}
     </nav>
     {loading && entities.length === 0 && <div className={styles.empty}><LoaderCircle className={styles.spin} /> Loading Executive Memory…</div>}
@@ -483,6 +559,50 @@ export default function ExecutiveMemoryPage() {
           <small>Attempt {run.attempt_count} · {run.error_code || "Ingestion failed"} · {dateLabel(run.updated_at)}</small>
           <button className={styles.secondary} disabled={busyId === run.id} onClick={() => void retryIngestion(run)}>Retry ingestion</button>
         </div>)}
+    </section>}
+    {tab === "priorities" && <section className={styles.section}>
+      <div className={styles.sectionHead}><div><h2>Strategic priorities</h2><p>Track the outcomes that matter, link each priority to workspace context and preserve every status transition.</p></div><span>{priorities.length} priorities</span></div>
+      <form className={styles.panel} onSubmit={createPriority}>
+        <h3>Create a priority</h3>
+        <div className={styles.reviewActions}>
+          <input aria-label="Priority title" value={priorityTitle} onChange={(e) => setPriorityTitle(e.target.value)} placeholder="Priority or outcome" maxLength={240} required />
+          <input aria-label="Target date" type="date" value={priorityTargetDate} onChange={(e) => setPriorityTargetDate(e.target.value)} />
+          <select aria-label="Link entity" value={priorityEntityId} onChange={(e) => setPriorityEntityId(e.target.value)}>
+            <option value="">Link to a person, account or project (optional)</option>
+            {activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.entity_type}: {entity.canonical_name}</option>)}
+          </select>
+        </div>
+        <div className={styles.reviewActions}>
+          <input aria-label="Priority description" value={priorityDescription} onChange={(e) => setPriorityDescription(e.target.value)} placeholder="Description and intended outcome" maxLength={4000} />
+          <button className={styles.primary} type="submit" disabled={busyId === "priority-create" || !priorityTitle.trim()}>{busyId === "priority-create" ? "Creating…" : "Create priority"}</button>
+        </div>
+      </form>
+      {priorities.length === 0 ? <div className={styles.empty}>No strategic priorities yet. Add one above to start tracking its lifecycle.</div> : <div className={styles.list}>
+        {priorities.map((item) => {
+          const allowed: Record<PriorityStatus, PriorityStatus[]> = {
+            proposed: ["active", "dropped"],
+            active: ["at_risk", "paused", "achieved", "dropped"],
+            at_risk: ["active", "paused", "achieved", "dropped"],
+            paused: ["active", "dropped"],
+            achieved: [],
+            dropped: [],
+          };
+          return <article className={styles.card} key={item.id}>
+            <div className={styles.cardTop}><span className={styles.pill}>{item.status.replaceAll("_", " ")}</span><span className={styles.revision}>Updated {dateLabel(item.updated_at)}</span></div>
+            <h3>{item.title}</h3>
+            {item.description && <p>{item.description}</p>}
+            <div className={styles.evidence}>Target: {dateLabel(item.target_date)} · Context: {item.entity_id ? entityNameById.get(item.entity_id) || "Linked entity" : "Not linked"}</div>
+            {allowed[item.status].length > 0 && <div className={styles.reviewActions}>
+              <input value={priorityNotes[item.id] || ""} onChange={(e) => setPriorityNotes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Optional transition note" />
+              {allowed[item.status].map((next) => <button key={next} className={next === "dropped" ? styles.reject : styles.secondary} disabled={busyId === item.id} onClick={() => void transitionPriority(item, next)}>{next.replaceAll("_", " ")}</button>)}
+            </div>}
+            <div className={styles.reviewActions}><button className={styles.secondary} onClick={() => void togglePriorityEvents(item)}>{priorityEventsOpen === item.id ? "Hide history" : "View status history"}</button></div>
+            {priorityEventsOpen === item.id && <div className={styles.searchResults}>
+              {(priorityEvents[item.id] || []).length === 0 ? <p className={styles.muted}>No status changes recorded yet.</p> : priorityEvents[item.id].map((event) => <div className={styles.briefingItem} key={event.id}><strong>{event.from_status ? event.from_status.replaceAll("_", " ") : "Created"} → {event.to_status.replaceAll("_", " ")}</strong><small>{event.note || "No transition note"} · {dateLabel(event.created_at)}</small></div>)}
+            </div>}
+          </article>;
+        })}
+      </div>}
     </section>}
     {tab === "decisions" && <section className={styles.section}>
       <div className={styles.sectionHead}><div><h2>Decision ledger</h2><p>Review proposed decisions and preserve every change as a new revision.</p></div><span>{decisions.length} decisions</span></div>
