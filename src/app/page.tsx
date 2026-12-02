@@ -152,6 +152,7 @@ export default function Home() {
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [templatePendingDelete, setTemplatePendingDelete] = useState<NotesTemplate | null>(null);
   const [notesJob, setNotesJob] = useState<MeetingNotesJob | null>(null);
+  const [notesConsentRequest, setNotesConsentRequest] = useState<boolean | null>(null);
   const [notesStatus, setNotesStatus] = useState("");
   const [error, setError] = useState("");
   const [recordings, setRecordings] = useState<RecordingEntry[]>([]);
@@ -1087,7 +1088,7 @@ export default function Home() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [token, job, loadRecordings, syncPendingBrowserNotes]);
 
-  const generateNotes = async (regenerate = false) => {
+  const submitNotesGeneration = async (regenerate = false) => {
     if (!token || !meeting) return;
     setBusy(true); setError(""); setNotesStatus("Submitting notes request to the local PC agent…");
     try {
@@ -1108,6 +1109,17 @@ export default function Home() {
       setNotesStatus("");
       setError(e instanceof Error ? e.message : "Notes generation could not be queued.");
     } finally { setBusy(false); }
+  };
+
+  const generateNotes = (regenerate = false) => {
+    setNotesConsentRequest(regenerate);
+  };
+
+  const confirmNotesGeneration = () => {
+    if (notesConsentRequest === null) return;
+    const regenerate = notesConsentRequest;
+    setNotesConsentRequest(null);
+    void submitNotesGeneration(regenerate);
   };
 
   const getNotes = async () => {
@@ -2351,6 +2363,25 @@ export default function Home() {
             </div>
           )}
         </section>}
+        {notesConsentRequest !== null && (
+          <div className="notice recording-notice" role="dialog" aria-modal="true" aria-labelledby="notes-consent-title">
+            <strong id="notes-consent-title">Confirm transcript processing for meeting notes</strong>
+            <p>
+              Generating or regenerating notes sends the meeting transcript text and the selected
+              notes template to your configured notes inference endpoint. The endpoint location and
+              retention depend on your workspace configuration. This is separate from the original
+              audio upload consent.
+            </p>
+            <div className="action-row">
+              <button className="primary compact" type="button" onClick={confirmNotesGeneration}>
+                I agree — generate notes
+              </button>
+              <button className="secondary compact" type="button" onClick={() => setNotesConsentRequest(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
