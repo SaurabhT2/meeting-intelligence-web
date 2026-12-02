@@ -68,6 +68,41 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByText("with conflicts")).toBeVisible();
   });
 
+  test("Decision conflict inbox lists owner-scoped candidates and confirms review actions", async ({ page, request }) => {
+    await signIn(page, request);
+    await page.route("**/api/v1/memory/decision-conflicts?*", async (route) => {
+      const url = new URL(route.request().url());
+      expect(url.searchParams.get("review_state")).toBe("open");
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{
+        id: "22222222-2222-4222-8222-222222222222",
+        owner_id: "11111111-1111-4111-8111-111111111111",
+        decision_a_id: "33333333-3333-4333-8333-333333333333",
+        decision_b_id: "44444444-4444-4444-8444-444444444444",
+        conflict_type: "opposite_action", similarity: 0.91, reasons: ["opposite_action"],
+        review_state: "open", detected_by: "rules-v1", reviewed_at: null,
+        created_at: "2026-12-02T00:00:00Z", updated_at: "2026-12-02T00:00:00Z"
+      }]) });
+    });
+    await page.route("**/api/v1/memory/decision-conflicts/22222222-2222-4222-8222-222222222222", async (route) => {
+      const body = route.request().postDataJSON();
+      expect(body.review_state).toBe("confirmed");
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        id: "22222222-2222-4222-8222-222222222222",
+        owner_id: "11111111-1111-4111-8111-111111111111",
+        decision_a_id: "33333333-3333-4333-8333-333333333333",
+        decision_b_id: "44444444-4444-4444-8444-444444444444",
+        conflict_type: "opposite_action", similarity: 0.91, reasons: ["opposite_action"],
+        review_state: "confirmed", detected_by: "rules-v1", reviewed_at: "2026-12-02T00:00:00Z",
+        created_at: "2026-12-02T00:00:00Z", updated_at: "2026-12-02T00:00:00Z"
+      }) });
+    });
+    await page.goto("/memory");
+    await page.getByRole("button", { name: "Decision conflicts" }).click();
+    await expect(page.getByRole("heading", { name: "Decision conflict inbox" })).toBeVisible();
+    await expect(page.getByText("opposite action")).toBeVisible();
+    await page.getByRole("button", { name: "Confirm conflict" }).click();
+    await expect(page.getByText("Conflict confirmed. Source decisions remain unchanged.")).toBeVisible();
+  });
   test("Cross-meeting risks load owner-scoped evidence and review controls", async ({ page, request }) => {
     await signIn(page, request);
     const risksResponse = page.waitForResponse(
