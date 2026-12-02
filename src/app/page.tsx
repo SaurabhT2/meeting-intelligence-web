@@ -747,7 +747,7 @@ export default function Home() {
 
   const loadMeeting = useCallback(async (id: string) => {
     if (!token || !id.trim()) return;
-    setBusy(true); setError(""); setNotes(null); setNotesJob(null); setNotesStatus("");
+    setBusy(true); setError(""); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setMeetingMarks([]);
     try {
       const result = await apiRequest<MeetingDetail>(`/api/v1/meetings/${encodeURIComponent(id.trim())}`, token);
       setMeeting(result);
@@ -1531,7 +1531,7 @@ export default function Home() {
         token,
         {
           method: "POST",
-          body: JSON.stringify({ body: humanNoteDraft.trim(), start_seconds: null }),
+          body: JSON.stringify({ body: humanNoteDraft.trim(), start_seconds: audioPlayerUrl ? playbackSeconds : null }),
         },
       );
       setHumanNotes((current) => [...current, saved]);
@@ -2107,7 +2107,7 @@ export default function Home() {
               <div className="field"><label htmlFor="human-note">Personal meeting note</label><textarea id="human-note" value={humanNoteDraft} onChange={(e) => setHumanNoteDraft(e.target.value)} rows={3} placeholder="Capture your own observations or follow-ups." /></div>
               <button className="secondary compact" type="submit" disabled={humanNotesBusy || !humanNoteDraft.trim()}>{humanNotesBusy ? "Saving…" : "Save note"}</button>
             </form>
-            {humanNotes.map((note) => <p key={note.id} className="notes-summary">{note.body}</p>)}
+            {humanNotes.map((note) => <p key={note.id} className="notes-summary">{note.start_seconds !== null ? `${note.start_seconds.toFixed(1)}s · ` : ""}{note.body}</p>)}
           </section>
           <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your configured notes worker is processing this request. You can continue using Android or web.</p></div>}</section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>{notesTemplates.find((item) => item.id === selectedNotesTemplateId)?.name || "AI-generated meeting intelligence"}</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
