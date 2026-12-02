@@ -64,10 +64,20 @@ type PriorityEvent = {
   id: string; owner_id: string; priority_id: string; from_status: PriorityStatus | null;
   to_status: PriorityStatus; note: string | null; created_at: string;
 };
+type EscalationState = "suggested" | "accepted" | "dismissed" | "resolved";
+type Escalation = {
+  id: string; owner_id: string; source_key: string;
+  trigger_type: "overdue_commitment" | "repeated_carry_forward" | "stale_decision" | "decision_conflict" | "priority_at_risk";
+  severity: "medium" | "high"; subject_type: "commitment" | "decision" | "priority";
+  subject_id: string; title: string; rationale: string; evidence: Record<string, unknown>;
+  suggested_recipient: string | null; suggested_message: string | null;
+  state: EscalationState; state_note: string | null; state_changed_at: string; created_at: string;
+};
+
 
 type MemoryAlias = { id: string; entity_id: string; alias: string };
 type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
-type Tab = "overview" | "decisions" | "priorities" | "observations" | "entities" | "timeline";
+type Tab = "overview" | "decisions" | "priorities" | "escalations" | "observations" | "entities" | "timeline";
 type RetentionPolicy = {
   retention_days: number;
   cleanup_schedule_utc: string;
@@ -127,6 +137,8 @@ export default function ExecutiveMemoryPage() {
   const [priorityNotes, setPriorityNotes] = useState<Record<string, string>>({});
   const [priorityEvents, setPriorityEvents] = useState<Record<string, PriorityEvent[]>>({});
   const [priorityEventsOpen, setPriorityEventsOpen] = useState<string | null>(null);
+  const [escalations, setEscalations] = useState<Escalation[]>([]);
+  const [escalationGenerationBusy, setEscalationGenerationBusy] = useState(false);
 
   const [decisionLinks, setDecisionLinks] = useState<DecisionLink[]>([]);
   const [ingestionRuns, setIngestionRuns] = useState<IngestionRun[]>([]);
@@ -177,7 +189,7 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, decisionDashboardRow, priorityRows] = await Promise.all([
+      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, decisionDashboardRow, priorityRows, escalationRows] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<MemoryAlias[]>("/api/v1/memory/aliases?limit=500", token).catch(() => []),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
@@ -190,6 +202,7 @@ export default function ExecutiveMemoryPage() {
         apiRequest<RetentionPolicy>("/api/v1/memory/retention", token).catch(() => null),
         apiRequest<DecisionDashboard>("/api/v1/memory/decision-dashboard?stale_after_days=14", token).catch(() => null),
         apiRequest<Priority[]>("/api/v1/memory/priorities?limit=200", token).catch(() => []),
+        apiRequest<Escalation[]>("/api/v1/memory/escalations?limit=200", token).catch(() => []),
       ]);
       setEntities(entityRows);
       setAliases(aliasRows);
@@ -203,6 +216,7 @@ export default function ExecutiveMemoryPage() {
       setBriefing(briefingRow);
       setRetentionPolicy(retentionRow);
       setDecisionDashboard(decisionDashboardRow);
+      setEscalations(escalationRows);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -221,6 +235,33 @@ export default function ExecutiveMemoryPage() {
   const pendingDecisions = decisions.filter((decision) => decision.status === "proposed");
   const entityNameById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.canonical_name])), [entities]);
   const decisionTitleById = useMemo(() => new Map(decisions.map((decision) => [decision.id, decision.title])), [decisions]);
+
+  const generateEscalations = async () => {
+    if (!token) return;
+    setEscalationGenerationBusy(true); setError(""); setNotice("");
+    try {
+      const result = await apiRequest<{ considered: number; created: number; already_tracked: number }>(
+        "/api/v1/memory/escalations/generate", token, { method: "POST" },
+      );
+      setNotice(`Escalation analysis complete: ${result.created} new suggestions from ${result.considered} candidates; ${result.already_tracked} already tracked.`);
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setEscalationGenerationBusy(false); }
+  };
+
+  const updateEscalation = async (item: Escalation, state: Exclude<EscalationState, "suggested">) => {
+    if (!token) return;
+    setBusyId(item.id); setError(""); setNotice("");
+    try {
+      const updated = await apiRequest<Escalation>(`/api/v1/memory/escalations/${item.id}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ state, note: null }),
+      });
+      setEscalations((current) => current.map((row) => row.id === updated.id ? updated : row));
+      setNotice(`Escalation suggestion marked ${state}.`);
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
 
   const createPriority = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -518,7 +559,7 @@ export default function ExecutiveMemoryPage() {
     </section>
     <nav className={styles.tabs} aria-label="Executive Memory sections">
       {([
-        ["overview", "Overview"], ["decisions", "Decision ledger"], ["priorities", "Strategic priorities"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
+        ["overview", "Overview"], ["decisions", "Decision ledger"], ["priorities", "Strategic priorities"], ["escalations", "Escalations"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
       ] as [Tab, string][]).map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? styles.selected : ""}>{label}</button>)}
     </nav>
     {loading && entities.length === 0 && <div className={styles.empty}><LoaderCircle className={styles.spin} /> Loading Executive Memory…</div>}
@@ -607,6 +648,37 @@ export default function ExecutiveMemoryPage() {
           <small>Attempt {run.attempt_count} · {run.error_code || "Ingestion failed"} · {dateLabel(run.updated_at)}</small>
           <button className={styles.secondary} disabled={busyId === run.id} onClick={() => void retryIngestion(run)}>Retry ingestion</button>
         </div>)}
+    </section>}
+    {tab === "escalations" && <section className={styles.section}>
+      <div className={styles.sectionHead}><div><h2>Commitment and decision escalations</h2><p>Review suggested escalations from overdue work, repeated carry-forwards, stale decisions, conflicts and at-risk priorities. Suggestions never send messages.</p></div><span>{escalations.filter((item) => item.state === "suggested").length} awaiting review</span></div>
+      <div className={styles.panel}>
+        <div className={styles.reviewActions}>
+          <p className={styles.muted}>Generate deterministic suggestions from your current owner-scoped workspace evidence. Existing dismissed or tracked suggestions are not duplicated.</p>
+          <button className={styles.primary} onClick={() => void generateEscalations()} disabled={escalationGenerationBusy}>{escalationGenerationBusy ? "Analysing…" : "Generate suggestions"}</button>
+        </div>
+      </div>
+      {escalations.length === 0 ? <div className={styles.empty}>No escalation suggestions yet. Run the analysis when you are ready.</div> : <div className={styles.list}>
+        {escalations.map((item) => {
+          const allowed: Record<EscalationState, Exclude<EscalationState, "suggested">[]> = {
+            suggested: ["accepted", "dismissed"],
+            accepted: ["dismissed", "resolved"],
+            dismissed: [],
+            resolved: [],
+          };
+          return <article className={styles.card} key={item.id}>
+            <div className={styles.cardTop}><span className={styles.pill}>{item.severity} · {item.trigger_type.replace(/_/g, " ")}</span><span className={styles.revision}>{item.state}</span></div>
+            <h3>{item.title}</h3><p>{item.rationale}</p>
+            <div className={styles.evidence}>Source: {item.subject_type} · <code>{item.subject_id}</code></div>
+            {item.suggested_recipient && <div className={styles.evidence}>Suggested recipient: {item.suggested_recipient}</div>}
+            {item.suggested_message && <details className={styles.searchResults}><summary>Review suggested message (not sent)</summary><p>{item.suggested_message}</p></details>}
+            <details className={styles.searchResults}><summary>Evidence</summary><pre>{JSON.stringify(item.evidence, null, 2)}</pre></details>
+            {allowed[item.state].length > 0 && <div className={styles.reviewActions}>
+              {allowed[item.state].map((next) => <button key={next} className={next === "dismissed" ? styles.reject : styles.primary} disabled={busyId === item.id} onClick={() => void updateEscalation(item, next)}>{next}</button>)}
+            </div>}
+            <small className={styles.generated}>Created {dateLabel(item.created_at)} · Updated {dateLabel(item.state_changed_at)}</small>
+          </article>;
+        })}
+      </div>}
     </section>}
     {tab === "priorities" && <section className={styles.section}>
       <div className={styles.sectionHead}><div><h2>Strategic priorities</h2><p>Track the outcomes that matter, link each priority to workspace context and preserve every status transition.</p></div><span>{priorities.length} priorities</span></div>
