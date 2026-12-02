@@ -95,6 +95,7 @@ export default function Home() {
   const [newTemplateName, setNewTemplateName] = useState("");
   const [newTemplatePrompt, setNewTemplatePrompt] = useState("");
   const [newTemplateSections, setNewTemplateSections] = useState("Key points, Decisions, Action items, Risks");
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [notesJob, setNotesJob] = useState<MeetingNotesJob | null>(null);
   const [notesStatus, setNotesStatus] = useState("");
   const [error, setError] = useState("");
@@ -848,21 +849,73 @@ export default function Home() {
     if (sections.length === 0) return;
     setBusy(true);
     try {
-      const created = await apiRequest<NotesTemplate>("/api/v1/notes/templates", token, {
-        method: "POST",
-        body: JSON.stringify({
-          name: newTemplateName.trim(),
-          description: "Custom meeting summary template",
-          prompt: newTemplatePrompt.trim(),
-          sections,
-        }),
-      });
-      setNotesTemplates((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
-      setNewTemplateName("");
-      setNewTemplatePrompt("");
-      await selectNotesTemplate(created.id);
+      const payload = {
+        name: newTemplateName.trim(),
+        description: editingTemplateId
+          ? notesTemplates.find((item) => item.id === editingTemplateId)?.description || ""
+          : "Custom meeting summary template",
+        prompt: newTemplatePrompt.trim(),
+        sections,
+      };
+      if (editingTemplateId) {
+        const updated = await apiRequest<NotesTemplate>(
+          `/api/v1/notes/templates/${encodeURIComponent(editingTemplateId)}`,
+          token,
+          { method: "PUT", body: JSON.stringify(payload) },
+        );
+        setNotesTemplates((current) => current.map((item) => item.id === updated.id ? updated : item)
+          .sort((a, b) => a.name.localeCompare(b.name)));
+        setEditingTemplateId(null);
+        setNewTemplateName("");
+        setNewTemplatePrompt("");
+        setNewTemplateSections("Key points, Decisions, Action items, Risks");
+      } else {
+        const created = await apiRequest<NotesTemplate>("/api/v1/notes/templates", token, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        setNotesTemplates((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
+        setNewTemplateName("");
+        setNewTemplatePrompt("");
+        await selectNotesTemplate(created.id);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to create summary template.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const beginEditNotesTemplate = (template: NotesTemplate) => {
+    if (template.is_builtin || !template.owner_id) return;
+    setEditingTemplateId(template.id);
+    setNewTemplateName(template.name);
+    setNewTemplatePrompt(template.prompt);
+    setNewTemplateSections(template.sections.map((section) => section.heading).join(", "));
+  };
+
+  const cancelEditNotesTemplate = () => {
+    setEditingTemplateId(null);
+    setNewTemplateName("");
+    setNewTemplatePrompt("");
+    setNewTemplateSections("Key points, Decisions, Action items, Risks");
+  };
+
+  const deleteNotesTemplate = async (template: NotesTemplate) => {
+    if (!token || template.is_builtin || !template.owner_id) return;
+    if (!window.confirm(`Delete the custom template "${template.name}"? This cannot be undone.`)) return;
+    setBusy(true);
+    try {
+      await apiRequest<void>(`/api/v1/notes/templates/${encodeURIComponent(template.id)}`, token, { method: "DELETE" });
+      setNotesTemplates((current) => current.filter((item) => item.id !== template.id));
+      if (selectedNotesTemplateId === template.id) {
+        const fallback = notesTemplates.find((item) => item.id !== template.id);
+        if (fallback) await selectNotesTemplate(fallback.id);
+        else setSelectedNotesTemplateId("");
+      }
+      if (editingTemplateId === template.id) cancelEditNotesTemplate();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to delete summary template.");
     } finally {
       setBusy(false);
     }
@@ -1641,11 +1694,23 @@ export default function Home() {
               </select>
             </div>
           </div>
+          <div className="notes-columns">
+            {notesTemplates.filter((template) => !template.is_builtin && template.owner_id).map((template) => (
+              <div key={template.id} className="notes-summary">
+                <strong>{template.name}</strong>
+                <div className="action-row">
+                  <button className="secondary compact" type="button" onClick={() => beginEditNotesTemplate(template)} disabled={busy}>Edit</button>
+                  <button className="secondary compact" type="button" onClick={() => void deleteNotesTemplate(template)} disabled={busy}>Delete</button>
+                </div>
+              </div>
+            ))}
+          </div>
           <form className="action-row" onSubmit={createNotesTemplate}>
-            <div className="field"><label htmlFor="new-template-name">Create custom template</label><input id="new-template-name" value={newTemplateName} onChange={(e) => setNewTemplateName(e.target.value)} placeholder="Template name" /></div>
-            <div className="field"><label htmlFor="new-template-prompt">AI instructions</label><input id="new-template-prompt" value={newTemplatePrompt} onChange={(e) => setNewTemplatePrompt(e.target.value)} placeholder="What should the summary focus on?" /></div>
+            <div className="field"><label htmlFor="new-template-name">{editingTemplateId ? "Edit custom template" : "Create custom template"}</label><input id="new-template-name" value={newTemplateName} onChange={(e) => setNewTemplateName(e.target.value)} placeholder="Template name" /></div>
+            <div className="field"><label htmlFor="new-template-prompt">AI instructions</label><textarea id="new-template-prompt" rows={3} value={newTemplatePrompt} onChange={(e) => setNewTemplatePrompt(e.target.value)} placeholder="What should the summary focus on?" /></div>
             <div className="field"><label htmlFor="new-template-sections">Sections</label><input id="new-template-sections" value={newTemplateSections} onChange={(e) => setNewTemplateSections(e.target.value)} placeholder="Key points, Decisions, Risks" /></div>
-            <button className="secondary compact" type="submit" disabled={busy || !newTemplateName.trim() || !newTemplatePrompt.trim()}>Create template</button>
+            <button className="secondary compact" type="submit" disabled={busy || !newTemplateName.trim() || !newTemplatePrompt.trim()}>{editingTemplateId ? "Save changes" : "Create template"}</button>
+            {editingTemplateId && <button className="secondary compact" type="button" onClick={cancelEditNotesTemplate} disabled={busy}>Cancel</button>}
           </form>
           <section className="notes-panel">
             <h4>My notes</h4>
