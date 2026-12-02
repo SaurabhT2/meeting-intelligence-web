@@ -22,6 +22,8 @@ import {
   type WorkspaceHumanNote,
   type MeetingIntelligencePreferences,
   type MeetingAudioDownload,
+  type MeetingAudioClip,
+  type MeetingAudioClipUploadSession,
   type MyActionsDashboard,
   type WorkflowAction,
   type WorkflowApproval,
@@ -66,6 +68,32 @@ const AUDIO_TYPES_BY_EXTENSION: Record<string, string> = {
   mp3: "audio/mpeg", mp4: "audio/mp4", m4a: "audio/m4a", wav: "audio/wav",
 };
 
+function encodeMonoWav(samples: Float32Array, sampleRate: number): Blob {
+  const bytes = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(bytes);
+  const writeText = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const value = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, value < 0 ? value * 0x8000 : value * 0x7fff, true);
+  }
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
 function resolveAudioContentType(file: File): string | null {
   const reportedType = file.type.trim().toLowerCase();
   if (ALLOWED_AUDIO_TYPES.has(reportedType)) return reportedType;
@@ -89,6 +117,12 @@ export default function Home() {
   const [job, setJob] = useState<TranscriptionJob | null>(null);
   const [meetingId, setMeetingId] = useState("");
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
+  const [audioClips, setAudioClips] = useState<MeetingAudioClip[]>([]);
+  const [clipLabel, setClipLabel] = useState("");
+  const [clipStartSeconds, setClipStartSeconds] = useState("0");
+  const [clipEndSeconds, setClipEndSeconds] = useState("30");
+  const [clipBusy, setClipBusy] = useState(false);
+  const [clipStatus, setClipStatus] = useState("");
   const [notes, setNotes] = useState<MeetingNotes | null>(null);
   const [notesTemplates, setNotesTemplates] = useState<NotesTemplate[]>([]);
   const [selectedNotesTemplateId, setSelectedNotesTemplateId] = useState("00000000-0000-0000-0000-000000000001");
@@ -169,6 +203,25 @@ export default function Home() {
   const [newFolderName, setNewFolderName] = useState("");
   const [newTagName, setNewTagName] = useState("");
   const [organizationBusy, setOrganizationBusy] = useState(false);
+
+  useEffect(() => {
+    const accessToken = session?.access_token;
+    const activeMeetingId = meeting?.meeting_id;
+    if (!accessToken || !activeMeetingId) {
+      setAudioClips([]);
+      return;
+    }
+    let active = true;
+    apiRequest<MeetingAudioClip[]>(
+      `/api/v1/library/meetings/${encodeURIComponent(activeMeetingId)}/clips`,
+      accessToken,
+    ).then((clips) => {
+      if (active) setAudioClips(clips);
+    }).catch((loadError) => {
+      if (active) setClipStatus(loadError instanceof Error ? loadError.message : "Saved highlights could not be loaded.");
+    });
+    return () => { active = false; };
+  }, [session?.access_token, meeting?.meeting_id]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -1203,6 +1256,126 @@ export default function Home() {
     }
   };
 
+  const createAudioClip = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token || !meeting || !clipLabel.trim()) return;
+    const startSeconds = Number(clipStartSeconds);
+    const endSeconds = Number(clipEndSeconds);
+    if (!Number.isFinite(startSeconds) || !Number.isFinite(endSeconds) || startSeconds < 0 || endSeconds <= startSeconds) {
+      setClipStatus("Enter a valid range: end time must be after start time.");
+      return;
+    }
+    setClipBusy(true);
+    setClipStatus("Preparing a non-destructive WAV highlight…");
+    let createdClipId: string | null = null;
+    let audioContext: AudioContext | null = null;
+    try {
+      const source = await apiRequest<MeetingAudioDownload>(
+        `/api/v1/library/meetings/${meeting.meeting_id}/audio`, token,
+      );
+      const response = await fetch(source.url);
+      if (!response.ok) throw new Error("The original recording could not be read for clipping.");
+      audioContext = new AudioContext();
+      const decoded = await audioContext.decodeAudioData(await response.arrayBuffer());
+      const from = Math.floor(startSeconds * decoded.sampleRate);
+      const to = Math.floor(endSeconds * decoded.sampleRate);
+      if (from < 0 || to > decoded.length || to <= from) {
+        throw new Error(`The selected range must be within this recording (0–${decoded.duration.toFixed(1)} seconds).`);
+      }
+      const samples = new Float32Array(to - from);
+      for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
+        const sourceChannel = decoded.getChannelData(channel);
+        for (let index = from; index < to; index += 1) samples[index - from] += sourceChannel[index] / decoded.numberOfChannels;
+      }
+      const wav = encodeMonoWav(samples, decoded.sampleRate);
+      if (wav.size > MAX_AUDIO_BYTES) throw new Error("This WAV highlight exceeds the 50 MiB private storage limit. Choose a shorter range.");
+      const bucket = process.env.NEXT_PUBLIC_AUDIO_BUCKET;
+      if (!bucket || !supabase) throw new Error("Private Supabase Storage is not configured for clip uploads.");
+      const upload = await apiRequest<MeetingAudioClipUploadSession>(
+        `/api/v1/library/meetings/${meeting.meeting_id}/clips`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            id: crypto.randomUUID(),
+            label: clipLabel.trim(),
+            start_ms: Math.round(startSeconds * 1000),
+            end_ms: Math.round(endSeconds * 1000),
+            content_type: "audio/wav",
+          }),
+        },
+      );
+      createdClipId = upload.clip.id;
+      const { error: storageError } = await supabase.storage.from(bucket).uploadToSignedUrl(
+        upload.object_path,
+        upload.upload_token,
+        wav,
+        { contentType: "audio/wav", cacheControl: "3600" },
+      );
+      if (storageError) throw storageError;
+      await apiRequest<MeetingAudioClip>(
+        `/api/v1/library/meetings/${meeting.meeting_id}/clips/${upload.clip.id}/complete`,
+        token,
+        { method: "POST" },
+      );
+      const clips = await apiRequest<MeetingAudioClip[]>(
+        `/api/v1/library/meetings/${meeting.meeting_id}/clips`, token,
+      );
+      setAudioClips(clips);
+      setClipLabel("");
+      setClipStatus("Highlight saved to private storage. Its share link expires after 15 minutes.");
+    } catch (clipError) {
+      if (createdClipId) {
+        await apiRequest(
+          `/api/v1/library/meetings/${meeting.meeting_id}/clips/${createdClipId}`,
+          token,
+          { method: "DELETE" },
+        ).catch(() => undefined);
+      }
+      setClipStatus(clipError instanceof Error ? clipError.message : "The audio highlight could not be saved.");
+    } finally {
+      await audioContext?.close().catch(() => undefined);
+      setClipBusy(false);
+    }
+  };
+
+  const deleteAudioClip = async (clipId: string) => {
+    if (!token || !meeting) return;
+    setClipBusy(true);
+    try {
+      await apiRequest(
+        `/api/v1/library/meetings/${meeting.meeting_id}/clips/${clipId}`,
+        token,
+        { method: "DELETE" },
+      );
+      setAudioClips((current) => current.filter((clip) => clip.id !== clipId));
+      setClipStatus("Highlight deleted from private storage.");
+    } catch (clipError) {
+      setClipStatus(clipError instanceof Error ? clipError.message : "The highlight could not be deleted.");
+    } finally {
+      setClipBusy(false);
+    }
+  };
+
+  const shareAudioClip = async (clipId: string) => {
+    if (!token || !meeting) return;
+    try {
+      const clips = await apiRequest<MeetingAudioClip[]>(
+        `/api/v1/library/meetings/${meeting.meeting_id}/clips`, token,
+      );
+      setAudioClips(clips);
+      const url = clips.find((clip) => clip.id === clipId)?.download_url;
+      if (!url) throw new Error("This highlight is not ready for sharing yet.");
+      if (navigator.share) await navigator.share({ title: "Meeting audio highlight", url });
+      else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        setClipStatus("15-minute share link copied.");
+      } else setClipStatus(url);
+    } catch (clipError) {
+      if (clipError instanceof Error && clipError.name !== "AbortError") setClipStatus(clipError.message);
+    }
+  };
+
   const downloadMeetingAudio = async () => {
     if (!token || !meeting) return;
     setBusy(true);
@@ -1670,6 +1843,34 @@ export default function Home() {
           )}
         </section>
         {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Download original audio</button></div><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+          <section className="clip-panel" aria-labelledby="audio-clips-heading">
+            <div className="panel-heading">
+              <div><span className="panel-icon"><Headphones /></span><div><h3 id="audio-clips-heading">Audio highlights</h3><p>Create and share a non-destructive clip from this recording.</p></div></div>
+            </div>
+            <form className="clip-create-form" onSubmit={createAudioClip}>
+              <div className="field"><label htmlFor="clip-label">Highlight name</label><input id="clip-label" value={clipLabel} onChange={(event) => setClipLabel(event.target.value)} maxLength={160} required placeholder="e.g. Product decision" /></div>
+              <div className="form-row">
+                <div className="field"><label htmlFor="clip-start">Start (seconds)</label><input id="clip-start" type="number" min="0" step="0.1" value={clipStartSeconds} onChange={(event) => setClipStartSeconds(event.target.value)} required /></div>
+                <div className="field"><label htmlFor="clip-end">End (seconds)</label><input id="clip-end" type="number" min="0.1" step="0.1" value={clipEndSeconds} onChange={(event) => setClipEndSeconds(event.target.value)} required /></div>
+              </div>
+              <button className="primary compact" type="submit" disabled={clipBusy || !clipLabel.trim()}>Create WAV highlight</button>
+            </form>
+            {clipStatus && <p role="status" className="clip-status">{clipStatus}</p>}
+            {audioClips.length > 0 ? (
+              <div className="clip-list">
+                {audioClips.map((clip) => (
+                  <div className="clip-row" key={clip.id}>
+                    <div><strong>{clip.label}</strong><small>{(clip.start_ms / 1000).toFixed(1)}s–{(clip.end_ms / 1000).toFixed(1)}s · {clip.status}</small></div>
+                    <div className="action-row">
+                      {clip.status === "ready" && <button className="secondary compact" type="button" onClick={() => void shareAudioClip(clip.id)}>Share link</button>}
+                      {clip.download_url && <a className="secondary compact" href={clip.download_url} target="_blank" rel="noreferrer">Download</a>}
+                      <button className="secondary compact" type="button" onClick={() => void deleteAudioClip(clip.id)} disabled={clipBusy}>Delete</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="clip-empty">No named highlights saved for this meeting yet.</p>}
+          </section>
           {meeting.segments.length > 0 && meeting.speakers.length === 0 && (
             <p role="status" aria-live="polite">Speaker labels are unavailable for this recording. The transcript is still available.</p>
           )}
