@@ -32,6 +32,28 @@ type Relationship = {
   id: string; source_entity_id: string; target_entity_id: string; relationship_type: string; provenance: string;
 };
 type DecisionLink = { id: string; newer_decision_id: string; superseded_decision_id: string; change_note: string; created_at: string };
+type DecisionDashboard = {
+  generated_at: string;
+  stale_after_days: number;
+  summary: {
+    pending: number;
+    stale: number;
+    with_open_conflicts: number;
+    oldest_age_days: number;
+    by_age_bucket: Record<string, number>;
+    by_entity: Record<string, number>;
+    decided_last_30_days: { accepted: number; rejected: number; implemented: number };
+  };
+  pending_decisions: Array<{
+    decision: Decision;
+    age_days: number;
+    age_bucket: string;
+    stale: boolean;
+    open_conflict_ids: string[];
+    needs_attention: boolean;
+  }>;
+};
+
 type MemoryAlias = { id: string; entity_id: string; alias: string };
 type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
 type Tab = "overview" | "decisions" | "observations" | "entities" | "timeline";
@@ -91,6 +113,7 @@ export default function ExecutiveMemoryPage() {
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
+  const [decisionDashboard, setDecisionDashboard] = useState<DecisionDashboard | null>(null);
   const [retentionPolicy, setRetentionPolicy] = useState<RetentionPolicy | null>(null);
   const [briefingPeriod, setBriefingPeriod] = useState<"day" | "week">("week");
   const [prepContext, setPrepContext] = useState<MeetingPrep | null>(null);
@@ -134,7 +157,7 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow] = await Promise.all([
+      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, decisionDashboardRow] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<MemoryAlias[]>("/api/v1/memory/aliases?limit=500", token).catch(() => []),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
@@ -145,6 +168,7 @@ export default function ExecutiveMemoryPage() {
         apiRequest<DecisionLink[]>("/api/v1/memory/decision-links?limit=200", token).catch(() => []),
         apiRequest<IngestionRun[]>("/api/v1/memory/ingestion-runs?limit=100", token).catch(() => []),
         apiRequest<RetentionPolicy>("/api/v1/memory/retention", token).catch(() => null),
+        apiRequest<DecisionDashboard>("/api/v1/memory/decision-dashboard?stale_after_days=14", token).catch(() => null),
       ]);
       setEntities(entityRows);
       setAliases(aliasRows);
@@ -156,6 +180,7 @@ export default function ExecutiveMemoryPage() {
       setRelationships(relationshipRows);
       setBriefing(briefingRow);
       setRetentionPolicy(retentionRow);
+      setDecisionDashboard(decisionDashboardRow);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -421,6 +446,29 @@ export default function ExecutiveMemoryPage() {
       ] as [Tab, string][]).map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? styles.selected : ""}>{label}</button>)}
     </nav>
     {loading && entities.length === 0 && <div className={styles.empty}><LoaderCircle className={styles.spin} /> Loading Executive Memory…</div>}
+    {tab === "overview" && <section className={styles.panel}>
+      <div className={styles.panelHead}><Scale size={18} /><h2>Pending decision dashboard</h2><span className={styles.pill}>Stale after {decisionDashboard?.stale_after_days ?? 14} days</span></div>
+      <p className={styles.muted}>Age, conflicts and review workload for proposed decisions. The dashboard is scoped to your authenticated workspace.</p>
+      <div className={styles.briefingMetrics}>
+        <span><strong>{decisionDashboard?.summary.pending ?? 0}</strong> pending</span>
+        <span><strong>{decisionDashboard?.summary.stale ?? 0}</strong> stale</span>
+        <span><strong>{decisionDashboard?.summary.with_open_conflicts ?? 0}</strong> with conflicts</span>
+        <span><strong>{decisionDashboard?.summary.oldest_age_days ?? 0}</strong> days oldest</span>
+      </div>
+      {decisionDashboard?.pending_decisions.slice(0, 8).map((item) => (
+        <div className={styles.briefingItem} key={item.decision.id}>
+          <div className={styles.cardTop}>
+            <span className={styles.pill}>{item.age_bucket} days</span>
+            {item.needs_attention && <span className={styles.pill}>Needs attention</span>}
+          </div>
+          <strong>{item.decision.title}</strong>
+          <small>{item.age_days} days pending · {item.open_conflict_ids.length} open conflicts</small>
+        </div>
+      ))}
+      {decisionDashboard && decisionDashboard.pending_decisions.length === 0 && <div className={styles.empty}>No proposed decisions are waiting for review.</div>}
+      <div className={styles.reviewActions}><button className={styles.linkButton} onClick={() => setTab("decisions")}>Open decision ledger →</button></div>
+      {decisionDashboard && <small className={styles.generated}>Updated {dateLabel(decisionDashboard.generated_at)}</small>}
+    </section>}
     {tab === "overview" && <div className={styles.grid}>
       <section className={styles.panel}><div className={styles.panelHead}><BrainCircuit size={18} /><h2>Memory review queue</h2></div><p className={styles.muted}>Extracted facts remain suggestions until you confirm or reject them.</p><strong className={styles.bigNumber}>{observations.length}</strong><button className={styles.linkButton} onClick={() => setTab("observations")}>Review observations →</button></section>
       <section className={styles.panel}><div className={styles.panelHead}><Scale size={18} /><h2>Decision ledger</h2></div><p className={styles.muted}>Proposed decisions are retained with their source meeting and evidence timestamp.</p><strong className={styles.bigNumber}>{pendingDecisions.length}</strong><button className={styles.linkButton} onClick={() => setTab("decisions")}>Review decisions →</button></section>
