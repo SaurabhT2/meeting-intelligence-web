@@ -153,6 +153,83 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     expect(requestCount).toBe(0);
   });
 
+  test("Custom notes templates support owner-scoped create, edit, delete and built-in protection", async ({ page, request }) => {
+    await signIn(page, request);
+    const customId = "55555555-5555-4555-8555-555555555555";
+    const builtInId = "00000000-0000-0000-0000-000000000001";
+    let custom = {
+      id: customId, owner_id: "11111111-1111-4111-8111-111111111111",
+      name: "E2E Custom Template", description: "Custom meeting summary template",
+      prompt: "Focus on decisions", is_builtin: false,
+      sections: [{ key: "decisions", heading: "Decisions" }],
+      created_at: "2026-12-02T00:00:00Z", updated_at: "2026-12-02T00:00:00Z"
+    };
+    let createCount = 0;
+    let updateCount = 0;
+    let deleteCount = 0;
+    let builtInWriteCount = 0;
+    await page.route("**/api/v1/notes/templates**", async (route) => {
+      const url = new URL(route.request().url());
+      const method = route.request().method();
+      if (method === "GET") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+          custom,
+          { ...custom, id: builtInId, owner_id: null, name: "Built-in Executive", is_builtin: true }
+        ]) });
+        return;
+      }
+      if (url.pathname.endsWith("/notes/templates") && method === "POST") {
+        createCount += 1;
+        const body = route.request().postDataJSON();
+        expect(body.name).toBe("E2E Custom Template");
+        expect(body.prompt).toBe("Focus on decisions");
+        await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(custom) });
+        return;
+      }
+      if (url.pathname.endsWith("/notes/templates/" + customId) && method === "PUT") {
+        updateCount += 1;
+        const body = route.request().postDataJSON();
+        expect(body.name).toBe("E2E Custom Template Edited");
+        expect(body.prompt).toBe("Focus on risks and decisions");
+        custom = { ...custom, ...body, updated_at: "2026-12-02T00:01:00Z" };
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(custom) });
+        return;
+      }
+      if (url.pathname.endsWith("/notes/templates/" + customId) && method === "DELETE") {
+        deleteCount += 1;
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (url.pathname.endsWith("/notes/templates/" + builtInId) && (method === "PUT" || method === "DELETE")) {
+        builtInWriteCount += 1;
+        await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ detail: "Built-in templates are read-only." }) });
+        return;
+      }
+      await route.continue();
+    });
+    await page.goto("/");
+    await expect(page.getByText("Your uploads and locally transcribed meetings.")).toBeVisible();
+    await page.getByLabel("Template name").fill("E2E Custom Template");
+    await page.getByLabel("AI instructions").fill("Focus on decisions");
+    await page.getByLabel("Sections").fill("Decisions");
+    await page.getByRole("button", { name: "Create template" }).click();
+    await expect.poll(() => createCount).toBe(1);
+    await expect(page.getByText("E2E Custom Template", { exact: true })).toBeVisible();
+    const customCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" });
+    await customCard.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Template name").fill("E2E Custom Template Edited");
+    await page.getByLabel("AI instructions").fill("Focus on risks and decisions");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect.poll(() => updateCount).toBe(1);
+    await expect(page.getByText("E2E Custom Template Edited", { exact: true })).toBeVisible();
+    const editedCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" });
+    await editedCard.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("alertdialog", { name: "Delete custom template?" })).toBeVisible();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+    await expect.poll(() => deleteCount).toBe(1);
+    await expect(page.getByText("E2E Custom Template Edited", { exact: true })).toHaveCount(0);
+    expect(builtInWriteCount).toBe(0);
+  });
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
     await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
