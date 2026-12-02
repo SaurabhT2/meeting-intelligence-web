@@ -44,6 +44,18 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByRole("heading", { name: "Decision ledger" })).toBeVisible();
   });
 
+  test("Strategic priorities load owner-scoped lifecycle and status history", async ({ page, request }) => {
+    await signIn(page, request);
+    const prioritiesResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/v1/memory/priorities?limit=200") && response.status() === 200,
+    );
+    await page.goto("/memory");
+    await page.getByRole("button", { name: "Strategic priorities" }).click();
+    await expect(page.getByRole("heading", { name: "Strategic priorities" })).toBeVisible();
+    await prioritiesResponse;
+    await expect(page.getByRole("heading", { name: "Create a priority" })).toBeVisible();
+  });
+
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
     await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
