@@ -117,6 +117,9 @@ export default function Home() {
   const [job, setJob] = useState<TranscriptionJob | null>(null);
   const [meetingId, setMeetingId] = useState("");
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
+  const [speakerLabelDrafts, setSpeakerLabelDrafts] = useState<Record<string, string>>({});
+  const [speakerLabelBusy, setSpeakerLabelBusy] = useState<string | null>(null);
+
   const [audioClips, setAudioClips] = useState<MeetingAudioClip[]>([]);
   const [clipLabel, setClipLabel] = useState("");
   const [clipStartSeconds, setClipStartSeconds] = useState("0");
@@ -592,6 +595,63 @@ export default function Home() {
     }
   };
 
+  const saveSpeakerLabel = async (speakerId: string) => {
+    if (!token || !meeting || !speakerId) return;
+    const displayName = (speakerLabelDrafts[speakerId] || "").trim();
+    if (!displayName || displayName.length > 60) {
+      setError("Speaker names must contain 1–60 characters.");
+      return;
+    }
+    setSpeakerLabelBusy(speakerId);
+    setError("");
+    try {
+      const saved = await apiRequest<{ speaker_id: string; display_name: string }>(
+        `/api/v1/meetings/${encodeURIComponent(meeting.meeting_id)}/speakers/labels/${encodeURIComponent(speakerId)}`,
+        token,
+        { method: "PUT", body: JSON.stringify({ display_name: displayName }) },
+      );
+      setMeeting((current) => current ? {
+        ...current,
+        speakers: current.speakers.map((speaker) => String(speaker.speaker_id || "") === speakerId
+          ? { ...speaker, display_name: saved.display_name }
+          : speaker),
+      } : current);
+      setSpeakerLabelDrafts((current) => ({ ...current, [speakerId]: saved.display_name }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Speaker label could not be saved.");
+    } finally {
+      setSpeakerLabelBusy(null);
+    }
+  };
+
+  const resetSpeakerLabel = async (speakerId: string) => {
+    if (!token || !meeting || !speakerId) return;
+    setSpeakerLabelBusy(speakerId);
+    setError("");
+    try {
+      await apiRequest<void>(
+        `/api/v1/meetings/${encodeURIComponent(meeting.meeting_id)}/speakers/labels/${encodeURIComponent(speakerId)}`,
+        token,
+        { method: "DELETE" },
+      );
+      setMeeting((current) => current ? {
+        ...current,
+        speakers: current.speakers.map((speaker) => {
+          if (String(speaker.speaker_id || "") !== speakerId) return speaker;
+          const restored = { ...speaker };
+          delete restored.display_name;
+          return restored;
+        }),
+      } : current);
+      const original = meeting.speakers.find((speaker) => String(speaker.speaker_id || "") === speakerId);
+      setSpeakerLabelDrafts((current) => ({ ...current, [speakerId]: String(original?.label || speakerId) }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Speaker label could not be reset.");
+    } finally {
+      setSpeakerLabelBusy(null);
+    }
+  };
+
   const viewTranscript = async (id: string) => {
     await loadMeeting(id);
     window.setTimeout(() => {
@@ -669,6 +729,10 @@ export default function Home() {
     try {
       const result = await apiRequest<MeetingDetail>(`/api/v1/meetings/${encodeURIComponent(id.trim())}`, token);
       setMeeting(result);
+      setSpeakerLabelDrafts(Object.fromEntries(result.speakers.map((speaker) => {
+        const id = String(speaker.speaker_id || "");
+        return [id, String(speaker.display_name || speaker.label || id)];
+      }).filter(([id]) => Boolean(id))));
       setTranscriptDraft(result.transcript || "");
       setEditingTranscript(false);
       setMeetingId(result.meeting_id);
@@ -1584,7 +1648,24 @@ export default function Home() {
           </section>
           <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
             <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
-            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div><div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
+            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
+              {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
+                <strong>Speaker labels</strong>
+                {meeting.speakers.map((speaker) => {
+                  const id = String(speaker.speaker_id || "");
+                  if (!id) return null;
+                  return <div className="action-row" key={id}>
+                    <label className="field" htmlFor={`speaker-label-${id}`}>
+                      <span>{String(speaker.label || id)}</span>
+                      <input id={`speaker-label-${id}`} maxLength={60} value={speakerLabelDrafts[id] || ""} onChange={(event) => setSpeakerLabelDrafts((current) => ({ ...current, [id]: event.target.value }))} />
+                    </label>
+                    <button className="secondary compact" onClick={() => void saveSpeakerLabel(id)} disabled={speakerLabelBusy !== null || !speakerLabelDrafts[id]?.trim()}> {speakerLabelBusy === id ? "Saving…" : "Save name"} </button>
+                    <button className="secondary compact" onClick={() => void resetSpeakerLabel(id)} disabled={speakerLabelBusy !== null}>Reset</button>
+                  </div>;
+                })}
+                <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
+              </div>}
+              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
         </div>
         <section className="panel automation-panel">
