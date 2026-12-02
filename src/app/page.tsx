@@ -952,6 +952,17 @@ export default function Home() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!token) return;
+    recordings.forEach((recording) => {
+      if (recording.kind === "job" && recording.status === "succeeded" && recording.meeting_id) {
+        void syncPendingBrowserNotes(recording.id, recording.meeting_id, token).catch((syncError) => {
+          setError(syncError instanceof Error ? syncError.message : "Saved recording notes could not be synced.");
+        });
+      }
+    });
+  }, [token, recordings, syncPendingBrowserNotes]);
+
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !supabase || !file) return;
@@ -987,6 +998,12 @@ export default function Home() {
           initial_prompt: customVocabulary.trim() || null,
         }) },
       );
+      if (browserNotes.length > 0) {
+        localStorage.setItem(
+          `meeting-intelligence:pending-recording-notes:${upload.job.job_id}`,
+          JSON.stringify(browserNotes),
+        );
+      }
       setJob(upload.job);
       try {
         const { error: storageError } = await supabase.storage.from(bucket)
@@ -1024,13 +1041,22 @@ export default function Home() {
         if (!active) return;
         setJob(updated);
         if (updated.status === "succeeded" && updated.meeting_id) {
-          const detail = await apiRequest<MeetingDetail>(`/api/v1/meetings/${updated.meeting_id}`, token);
-          if (active) { setMeeting(detail); setMeetingId(detail.meeting_id); void loadRecordings(); }
+          await syncPendingBrowserNotes(updated.job_id, updated.meeting_id, token);
+          const [detail, savedNotes] = await Promise.all([
+            apiRequest<MeetingDetail>(`/api/v1/meetings/${updated.meeting_id}`, token),
+            apiRequest<WorkspaceHumanNote[]>(`/api/v1/library/meetings/${updated.meeting_id}/human-notes`, token),
+          ]);
+          if (active) {
+            setMeeting(detail);
+            setMeetingId(detail.meeting_id);
+            setHumanNotes(savedNotes);
+            void loadRecordings();
+          }
         }
       } catch (e) { if (active) setError(e instanceof Error ? e.message : "Unable to refresh job."); }
     }, 4000);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, job, loadRecordings]);
+  }, [token, job, loadRecordings, syncPendingBrowserNotes]);
 
   const generateNotes = async (regenerate = false) => {
     if (!token || !meeting) return;
@@ -1845,7 +1871,25 @@ export default function Home() {
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <div className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
-            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); }} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
+            <div className="clip-panel" aria-label="Browser recording">
+            <h4>Record with live notes</h4>
+            <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
+            {browserRecording ? (
+              <>
+                <p className="recording-title"><strong>{browserPaused ? "Recording paused" : "Recording in progress"}</strong> · {browserElapsedSeconds.toFixed(1)}s</p>
+                <div className="field"><label htmlFor="browser-live-note">Quick note</label><textarea id="browser-live-note" rows={2} value={browserNoteDraft} onChange={(event) => setBrowserNoteDraft(event.target.value)} placeholder="Decision, question, follow-up…" /></div>
+                <div className="action-row">
+                  <button className="secondary compact" type="button" onClick={addBrowserRecordingNote} disabled={!browserNoteDraft.trim()}>Add note at {browserElapsedSeconds.toFixed(1)}s</button>
+                  <button className="secondary compact" type="button" onClick={pauseResumeBrowserRecording}>{browserPaused ? "Resume" : "Pause"}</button>
+                  <button className="secondary compact" type="button" onClick={stopBrowserRecording}>Stop recording</button>
+                </div>
+              </>
+            ) : (
+              <button className="secondary compact" type="button" onClick={() => void startBrowserRecording()} disabled={busy}>Start browser recording</button>
+            )}
+            {browserNotes.map((note) => <p className="notes-summary" key={note.id}>{note.start_seconds.toFixed(1)}s · {note.body}</p>)}
+          </div>
+          <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" disabled={browserRecording || busy} onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); }} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
               <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div><div className="field"><label htmlFor="custom-vocabulary">Custom vocabulary (optional)</label><input id="custom-vocabulary" maxLength={2000} value={customVocabulary} onChange={e => setCustomVocabulary(e.target.value)} placeholder="Names, acronyms, product terms, technical vocabulary…" /><small>Passed as a transcription prompt to improve recognition of domain-specific terms.</small></div>
               <label className="field"><input type="checkbox" checked={uploadConsent} onChange={e => setUploadConsent(e.target.checked)} /> I agree to upload the original audio from this device to my private Meeting Intelligence workspace for processing by my configured GPU worker. Transcript and meeting metadata will also be stored in the workspace.</label>
               <button className="primary" disabled={!file || !uploadConsent || busy || !apiConfigured || featureFlags?.shared_gpu_transcription !== true}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
