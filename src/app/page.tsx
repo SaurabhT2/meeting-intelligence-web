@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import {
@@ -20,6 +20,7 @@ import {
   type MeetingTag,
   type NotesTemplate,
   type WorkspaceHumanNote,
+  type MeetingMark,
   type MeetingIntelligencePreferences,
   type MeetingAudioDownload,
   type MeetingAudioClip,
@@ -121,6 +122,11 @@ export default function Home() {
   const [speakerLabelBusy, setSpeakerLabelBusy] = useState<string | null>(null);
 
   const [audioClips, setAudioClips] = useState<MeetingAudioClip[]>([]);
+  const [meetingMarks, setMeetingMarks] = useState<MeetingMark[]>([]);
+  const [markBusy, setMarkBusy] = useState(false);
+  const [audioPlayerUrl, setAudioPlayerUrl] = useState<string | null>(null);
+  const [playbackSeconds, setPlaybackSeconds] = useState(0);
+  const audioPlayerRef = useRef<HTMLAudioElement>(null);
   const [clipLabel, setClipLabel] = useState("");
   const [clipStartSeconds, setClipStartSeconds] = useState("0");
   const [clipEndSeconds, setClipEndSeconds] = useState("30");
@@ -219,6 +225,22 @@ export default function Home() {
       if (active) setAudioClips(clips);
     }).catch((loadError) => {
       if (active) setClipStatus(loadError instanceof Error ? loadError.message : "Saved highlights could not be loaded.");
+    });
+    return () => { active = false; };
+  }, [session?.access_token, meeting?.meeting_id]);
+
+  useEffect(() => {
+    const accessToken = session?.access_token;
+    const activeMeetingId = meeting?.meeting_id;
+    if (!accessToken || !activeMeetingId) return;
+    let active = true;
+    apiRequest<MeetingMark[]>(
+      `/api/v1/library/meetings/${encodeURIComponent(activeMeetingId)}/marks`,
+      accessToken,
+    ).then((marks) => {
+      if (active) setMeetingMarks(marks);
+    }).catch((loadError) => {
+      if (active) setError(loadError instanceof Error ? loadError.message : "Bookmarks could not be loaded.");
     });
     return () => { active = false; };
   }, [session?.access_token, meeting?.meeting_id]);
@@ -1445,13 +1467,58 @@ export default function Home() {
         `/api/v1/library/meetings/${meeting.meeting_id}/audio`,
         token,
       );
-      window.location.assign(result.url);
-      setNotesStatus(`Secure audio link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
+      setAudioPlayerUrl(result.url);
+      setNotesStatus(`Audio ready. The private link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Original audio is not available for download.");
     } finally {
       setBusy(false);
     }
+  };
+
+  const addBookmark = async () => {
+    if (!token || !meeting) return;
+    setMarkBusy(true);
+    try {
+      const saved = await apiRequest<MeetingMark>(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/marks`,
+        token,
+        { method: "POST", body: JSON.stringify({ start_seconds: playbackSeconds, kind: "bookmark", label: "Bookmark" }) },
+      );
+      setMeetingMarks((current) => [...current, saved].sort((a, b) => a.start_seconds - b.start_seconds));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Bookmark could not be saved.");
+    } finally {
+      setMarkBusy(false);
+    }
+  };
+
+  const deleteBookmark = async (markId: string) => {
+    if (!token || !meeting) return;
+    setMarkBusy(true);
+    try {
+      await apiRequest<void>(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/marks/${encodeURIComponent(markId)}`,
+        token,
+        { method: "DELETE" },
+      );
+      setMeetingMarks((current) => current.filter((mark) => mark.id !== markId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Bookmark could not be deleted.");
+    } finally {
+      setMarkBusy(false);
+    }
+  };
+
+  const jumpToBookmark = (seconds: number) => {
+    const audio = audioPlayerRef.current;
+    if (!audio || !audioPlayerUrl) {
+      setClipStatus("Prepare the original audio first, then use the bookmark to jump to its timestamp.");
+      return;
+    }
+    audio.currentTime = seconds;
+    setPlaybackSeconds(seconds);
+    void audio.play().catch(() => setClipStatus("Press Play on the audio player to continue."));
   };
 
   const saveHumanNote = async (event: React.FormEvent) => {
@@ -1920,7 +1987,17 @@ export default function Home() {
             </div>
           )}
         </section>
-        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Download original audio</button></div><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Load original audio</button></div>{audioPlayerUrl && <div className="clip-panel"><audio ref={audioPlayerRef} controls preload="none" src={audioPlayerUrl} onTimeUpdate={(event) => setPlaybackSeconds(event.currentTarget.currentTime)} /><p className="muted">Playback position: {playbackSeconds.toFixed(1)} seconds</p></div>}<div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+          <section className="clip-panel" aria-labelledby="meeting-bookmarks-heading">
+            <div className="panel-heading"><div><span className="panel-icon"><Clock3 /></span><div><h3 id="meeting-bookmarks-heading">Bookmarks</h3><p>Save the current playback position and jump back to it later.</p></div></div></div>
+            <div className="action-row">
+              <button className="secondary compact" type="button" onClick={() => void addBookmark()} disabled={markBusy || !audioPlayerUrl}>Bookmark current position · {playbackSeconds.toFixed(1)}s</button>
+            </div>
+            {meetingMarks.length === 0 ? <p className="muted">No bookmarks saved for this meeting.</p> : meetingMarks.map((mark) => <div className="action-row" key={mark.id}>
+              <button className="secondary compact" type="button" onClick={() => jumpToBookmark(mark.start_seconds)}>{mark.label || "Bookmark"} · {mark.start_seconds.toFixed(1)}s</button>
+              <button className="secondary compact" type="button" onClick={() => void deleteBookmark(mark.id)} disabled={markBusy}>Delete</button>
+            </div>)}
+          </section>
           <section className="clip-panel" aria-labelledby="audio-clips-heading">
             <div className="panel-heading">
               <div><span className="panel-icon"><Headphones /></span><div><h3 id="audio-clips-heading">Audio highlights</h3><p>Create and share a non-destructive clip from this recording.</p></div></div>
