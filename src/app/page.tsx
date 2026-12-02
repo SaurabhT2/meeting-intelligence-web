@@ -952,6 +952,28 @@ export default function Home() {
     }
   }, []);
 
+  const syncSavedBrowserNoteJobs = useCallback(async (accessToken: string) => {
+    const indexKey = "meeting-intelligence:pending-recording-job-ids";
+    const jobIDs = JSON.parse(localStorage.getItem(indexKey) || "[]") as string[];
+    const remaining: string[] = [];
+    for (const jobID of jobIDs) {
+      const job = await apiRequest<TranscriptionJob>(`/api/v1/transcriptions/${encodeURIComponent(jobID)}`, accessToken);
+      if (job.status === "succeeded" && job.meeting_id) {
+        await syncPendingBrowserNotes(jobID, job.meeting_id, accessToken);
+      }
+      if (localStorage.getItem(`meeting-intelligence:pending-recording-notes:${jobID}`)) remaining.push(jobID);
+    }
+    if (remaining.length > 0) localStorage.setItem(indexKey, JSON.stringify(remaining));
+    else localStorage.removeItem(indexKey);
+  }, [syncPendingBrowserNotes]);
+
+  useEffect(() => {
+    if (!token) return;
+    void syncSavedBrowserNoteJobs(token).catch((syncError) => {
+      setError(syncError instanceof Error ? syncError.message : "Saved recording notes could not be synced.");
+    });
+  }, [token, syncSavedBrowserNoteJobs]);
+
   useEffect(() => {
     if (!token) return;
     recordings.forEach((recording) => {
@@ -1003,6 +1025,11 @@ export default function Home() {
           `meeting-intelligence:pending-recording-notes:${upload.job.job_id}`,
           JSON.stringify(browserNotes),
         );
+        const indexKey = "meeting-intelligence:pending-recording-job-ids";
+        const pendingIDs = JSON.parse(localStorage.getItem(indexKey) || "[]") as string[];
+        if (!pendingIDs.includes(upload.job.job_id)) {
+          localStorage.setItem(indexKey, JSON.stringify([...pendingIDs, upload.job.job_id]));
+        }
       }
       setJob(upload.job);
       try {
