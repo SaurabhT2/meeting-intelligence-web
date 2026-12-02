@@ -78,6 +78,23 @@ type CrossMeetingRisk = {
 };
 type RiskReviewState = "dismissed" | "resolved";
 type RiskReview = { source_key: string; risk_type: RiskType; state: RiskReviewState; note: string | null };
+type ConflictReviewState = "open" | "confirmed" | "dismissed";
+type DecisionConflict = {
+  id: string;
+  owner_id: string;
+  decision_a_id: string;
+  decision_b_id: string;
+  conflict_type: "opposite_action" | "antonym" | "value_mismatch";
+  similarity: number;
+  reasons: string[];
+  review_state: ConflictReviewState;
+  detected_by: string;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type ConflictReview = { review_state: "confirmed" | "dismissed" };
+
 type EscalationState = "suggested" | "accepted" | "dismissed" | "resolved";
 type Escalation = {
   id: string; owner_id: string; source_key: string;
@@ -91,7 +108,7 @@ type Escalation = {
 
 type MemoryAlias = { id: string; entity_id: string; alias: string };
 type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
-type Tab = "overview" | "decisions" | "priorities" | "risks" | "escalations" | "observations" | "entities" | "timeline";
+type Tab = "overview" | "decisions" | "priorities" | "conflicts" | "risks" | "escalations" | "observations" | "entities" | "timeline";
 type RetentionPolicy = {
   retention_days: number;
   cleanup_schedule_utc: string;
@@ -144,6 +161,10 @@ export default function ExecutiveMemoryPage() {
   const [observations, setObservations] = useState<Observation[]>([]);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [priorities, setPriorities] = useState<Priority[]>([]);
+  const [conflicts, setConflicts] = useState<DecisionConflict[]>([]);
+  const [conflictScanCount, setConflictScanCount] = useState<number | null>(null);
+  const [conflictFilter, setConflictFilter] = useState<"open" | "confirmed" | "dismissed" | "all">("open");
+  const [conflictBusyId, setConflictBusyId] = useState<string | null>(null);
   const [priorityTitle, setPriorityTitle] = useState("");
   const [priorityDescription, setPriorityDescription] = useState("");
   const [priorityTargetDate, setPriorityTargetDate] = useState("");
@@ -207,7 +228,7 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, decisionDashboardRow, priorityRows, escalationRows, riskResult, riskReviewRows] = await Promise.all([
+      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, decisionDashboardRow, priorityRows, escalationRows, riskResult, riskReviewRows, conflictRows] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<MemoryAlias[]>("/api/v1/memory/aliases?limit=500", token).catch(() => []),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
@@ -223,6 +244,7 @@ export default function ExecutiveMemoryPage() {
         apiRequest<Escalation[]>("/api/v1/memory/escalations?limit=200", token).catch(() => []),
         apiRequest<{ risks: CrossMeetingRisk[] }>(`/api/v1/memory/risks?min_severity=${riskSeverity}`, token).catch(() => ({ risks: [] })),
         apiRequest<RiskReview[]>("/api/v1/memory/risk-reviews?limit=500", token).catch(() => []),
+        apiRequest<DecisionConflict[]>(`/api/v1/memory/decision-conflicts?review_state=${conflictFilter === "all" ? "" : conflictFilter}&limit=200`, token).catch(() => []),
       ]);
       setEntities(entityRows);
       setAliases(aliasRows);
@@ -239,12 +261,13 @@ export default function ExecutiveMemoryPage() {
       setEscalations(escalationRows);
       setRisks(riskResult.risks);
       setRiskReviews(riskReviewRows);
+      setConflicts(conflictRows);
     } catch (e) {
       setError(message(e));
     } finally {
       setLoading(false);
     }
-  }, [token, briefingPeriod, riskSeverity]);
+  }, [token, briefingPeriod, riskSeverity, conflictFilter]);
 
   useEffect(() => {
     if (!token) return;
@@ -258,6 +281,30 @@ export default function ExecutiveMemoryPage() {
   const entityNameById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.canonical_name])), [entities]);
   const decisionTitleById = useMemo(() => new Map(decisions.map((decision) => [decision.id, decision.title])), [decisions]);
 
+  const scanDecisionConflicts = async () => {
+    if (!token || busyId === "decision-conflict-scan") return;
+    setBusyId("decision-conflict-scan"); setError(""); setNotice("");
+    try {
+      const result = await apiRequest<{ created: number }>("/api/v1/memory/decision-conflicts/scan", token, { method: "POST" });
+      setConflictScanCount(result.created);
+      setNotice(`Conflict scan completed. ${result.created} new candidate(s) recorded.`);
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusyId(null); }
+  };
+
+  const reviewDecisionConflict = async (item: DecisionConflict, review_state: "confirmed" | "dismissed") => {
+    if (!token || conflictBusyId) return;
+    setConflictBusyId(item.id); setError(""); setNotice("");
+    try {
+      const updated = await apiRequest<DecisionConflict>(`/api/v1/memory/decision-conflicts/${item.id}`, token, {
+        method: "PATCH", body: JSON.stringify({ review_state }),
+      });
+      setConflicts((current) => current.map((row) => row.id === updated.id ? updated : row));
+      setNotice(`Conflict ${review_state}. Source decisions remain unchanged.`);
+    } catch (e) { setError(message(e)); }
+    finally { setConflictBusyId(null); }
+  };
   const reviewRisk = async (item: CrossMeetingRisk, state: RiskReviewState) => {
     if (!token || riskBusyKey) return;
     const sourceKey = [item.risk_type, item.subject_type || "workspace", item.subject_id || item.meeting_ids.join(",")].join(":");
@@ -595,7 +642,7 @@ export default function ExecutiveMemoryPage() {
     </section>
     <nav className={styles.tabs} aria-label="Executive Memory sections">
       {([
-        ["overview", "Overview"], ["decisions", "Decision ledger"], ["priorities", "Strategic priorities"], ["risks", "Cross-meeting risks"], ["escalations", "Escalations"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
+        ["overview", "Overview"], ["decisions", "Decision ledger"], ["priorities", "Strategic priorities"], ["conflicts", "Decision conflicts"], ["risks", "Cross-meeting risks"], ["escalations", "Escalations"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
       ] as [Tab, string][]).map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? styles.selected : ""}>{label}</button>)}
     </nav>
     {loading && entities.length === 0 && <div className={styles.empty}><LoaderCircle className={styles.spin} /> Loading Executive Memory…</div>}
@@ -684,6 +731,44 @@ export default function ExecutiveMemoryPage() {
           <small>Attempt {run.attempt_count} · {run.error_code || "Ingestion failed"} · {dateLabel(run.updated_at)}</small>
           <button className={styles.secondary} disabled={busyId === run.id} onClick={() => void retryIngestion(run)}>Retry ingestion</button>
         </div>)}
+    </section>}
+    {tab === "conflicts" && <section className={styles.section}>
+      <div className={styles.sectionHead}>
+        <div><h2>Decision conflict inbox</h2><p>Compare opposing or inconsistent decisions, inspect the underlying decision text and confirm or dismiss candidates. Review state does not alter either source decision.</p></div>
+        <span>{conflicts.filter((item) => item.review_state === "open").length} open conflicts</span>
+      </div>
+      <div className={styles.panel}>
+        <div className={styles.reviewActions}>
+          <label htmlFor="conflict-filter">Review state</label>
+          <select id="conflict-filter" value={conflictFilter} onChange={(e) => setConflictFilter(e.target.value as "open" | "confirmed" | "dismissed" | "all")}>
+            <option value="open">Open</option><option value="confirmed">Confirmed</option><option value="dismissed">Dismissed</option><option value="all">All states</option>
+          </select>
+          <button className={styles.primary} disabled={busyId === "decision-conflict-scan"} onClick={() => void scanDecisionConflicts()}>{busyId === "decision-conflict-scan" ? "Scanning…" : "Scan for conflicts"}</button>
+          <button className={styles.refresh} disabled={loading} onClick={() => void load()}>Refresh</button>
+        </div>
+        {conflictScanCount !== null && <p className={styles.generated}>Last scan created {conflictScanCount} new candidates.</p>}
+      </div>
+      {conflicts.length === 0 ? <div className={styles.empty}>No decision conflicts match this review state.</div> : <div className={styles.list}>
+        {conflicts.map((item) => {
+          const a = decisions.find((decision) => decision.id === item.decision_a_id);
+          const b = decisions.find((decision) => decision.id === item.decision_b_id);
+          return <article className={styles.card} key={item.id}>
+            <div className={styles.cardTop}><span className={styles.pill}>{item.conflict_type.replace(/_/g, " ")} · {Math.round(item.similarity * 100)}% similarity</span><span className={styles.revision}>{item.review_state}</span></div>
+            <h3>{a?.title || `Decision ${item.decision_a_id}`}</h3>
+            <p>{a?.decision_text || "Source decision text unavailable."}</p>
+            <div className={styles.evidence}>Compared with</div>
+            <h3>{b?.title || `Decision ${item.decision_b_id}`}</h3>
+            <p>{b?.decision_text || "Source decision text unavailable."}</p>
+            {item.reasons.length > 0 && <div className={styles.evidence}>Why flagged: {item.reasons.join(" · ")}</div>}
+            <div className={styles.evidence}>Decision A <code>{item.decision_a_id}</code> · Decision B <code>{item.decision_b_id}</code></div>
+            {item.review_state === "open" && <div className={styles.reviewActions}>
+              <button className={styles.reject} disabled={conflictBusyId === item.id} onClick={() => void reviewDecisionConflict(item, "dismissed")}>Dismiss</button>
+              <button className={styles.primary} disabled={conflictBusyId === item.id} onClick={() => void reviewDecisionConflict(item, "confirmed")}>Confirm conflict</button>
+            </div>}
+            <small className={styles.generated}>Detector: {item.detected_by} · source decisions remain unchanged</small>
+          </article>;
+        })}
+      </div>}
     </section>}
     {tab === "risks" && <section className={styles.section}>
       <div className={styles.sectionHead}>
