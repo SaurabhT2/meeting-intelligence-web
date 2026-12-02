@@ -68,6 +68,19 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByText("with conflicts")).toBeVisible();
   });
 
+  test("Escalation suggestions load with review-only controls", async ({ page, request }) => {
+    await signIn(page, request);
+    const escalationsResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/v1/memory/escalations?limit=200") && response.status() === 200,
+    );
+    await page.goto("/memory");
+    await page.getByRole("button", { name: "Escalations" }).click();
+    await expect(page.getByRole("heading", { name: "Commitment and decision escalations" })).toBeVisible();
+    await escalationsResponse;
+    await expect(page.getByRole("button", { name: "Generate suggestions" })).toBeVisible();
+    await expect(page.getByText("Suggestions never send messages.")).toBeVisible();
+  });
+
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
     await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
