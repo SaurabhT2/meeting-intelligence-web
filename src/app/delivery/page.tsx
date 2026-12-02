@@ -105,14 +105,14 @@ export default function PromiseDeliveryPage() {
       <section className={styles.panel}>
         <div className={styles.panelHead}><Clock3 size={18} /><h2>Delivery outcome</h2><span>Last {report.window_days} days</span></div>
         <div className={styles.metrics}>
-          <div><span>Delivered on time</span><strong>{overall.delivered_on_time}</strong></div>
-          <div><span>Delivered late</span><strong>{overall.delivered_late}</strong></div>
-          <div><span>Delivered without due date</span><strong>{overall.delivered_without_due_date}</strong></div>
-          <div><span>Open not yet due</span><strong>{overall.open_not_yet_due}</strong></div>
-          <div><span>Open without due date</span><strong>{overall.open_without_due_date}</strong></div>
-          <div><span>Dropped</span><strong>{overall.dropped}</strong></div>
-          <div><span>Carried forward</span><strong>{overall.carried_forward}</strong></div>
-          <div><span>Average days late</span><strong>{number(overall.average_days_late)}</strong></div>
+          <div><span>Delivered on time</span><strong>{report.overall.delivered_on_time}</strong></div>
+          <div><span>Delivered late</span><strong>{report.overall.delivered_late}</strong></div>
+          <div><span>Delivered without due date</span><strong>{report.overall.delivered_without_due_date}</strong></div>
+          <div><span>Open not yet due</span><strong>{report.overall.open_not_yet_due}</strong></div>
+          <div><span>Open without due date</span><strong>{report.overall.open_without_due_date}</strong></div>
+          <div><span>Dropped</span><strong>{report.overall.dropped}</strong></div>
+          <div><span>Carried forward</span><strong>{report.overall.carried_forward}</strong></div>
+          <div><span>Average days late</span><strong>{number(report.overall.average_days_late)}</strong></div>
         </div>
         <p className={styles.note}>Only confirmed commitments count as promises. Carried-forward commitments are represented by their latest active successor to avoid double counting.</p>
       </section>
