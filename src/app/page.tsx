@@ -207,10 +207,7 @@ export default function Home() {
   useEffect(() => {
     const accessToken = session?.access_token;
     const activeMeetingId = meeting?.meeting_id;
-    if (!accessToken || !activeMeetingId) {
-      setAudioClips([]);
-      return;
-    }
+    if (!accessToken || !activeMeetingId) return;
     let active = true;
     apiRequest<MeetingAudioClip[]>(
       `/api/v1/library/meetings/${encodeURIComponent(activeMeetingId)}/clips`,
