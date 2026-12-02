@@ -624,6 +624,34 @@ export default function Home() {
     }
   };
 
+  const resetSpeakerLabel = async (speakerId: string) => {
+    if (!token || !meeting || !speakerId) return;
+    setSpeakerLabelBusy(speakerId);
+    setError("");
+    try {
+      await apiRequest<void>(
+        `/api/v1/meetings/${encodeURIComponent(meeting.meeting_id)}/speakers/labels/${encodeURIComponent(speakerId)}`,
+        token,
+        { method: "DELETE" },
+      );
+      setMeeting((current) => current ? {
+        ...current,
+        speakers: current.speakers.map((speaker) => {
+          if (String(speaker.speaker_id || "") !== speakerId) return speaker;
+          const restored = { ...speaker };
+          delete restored.display_name;
+          return restored;
+        }),
+      } : current);
+      const original = meeting.speakers.find((speaker) => String(speaker.speaker_id || "") === speakerId);
+      setSpeakerLabelDrafts((current) => ({ ...current, [speakerId]: String(original?.label || speakerId) }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Speaker label could not be reset.");
+    } finally {
+      setSpeakerLabelBusy(null);
+    }
+  };
+
   const viewTranscript = async (id: string) => {
     await loadMeeting(id);
     window.setTimeout(() => {
@@ -1632,6 +1660,7 @@ export default function Home() {
                       <input id={`speaker-label-${id}`} maxLength={60} value={speakerLabelDrafts[id] || ""} onChange={(event) => setSpeakerLabelDrafts((current) => ({ ...current, [id]: event.target.value }))} />
                     </label>
                     <button className="secondary compact" onClick={() => void saveSpeakerLabel(id)} disabled={speakerLabelBusy !== null || !speakerLabelDrafts[id]?.trim()}> {speakerLabelBusy === id ? "Saving…" : "Save name"} </button>
+                    <button className="secondary compact" onClick={() => void resetSpeakerLabel(id)} disabled={speakerLabelBusy !== null}>Reset</button>
                   </div>;
                 })}
                 <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
