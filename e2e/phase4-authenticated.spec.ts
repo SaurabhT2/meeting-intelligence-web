@@ -146,7 +146,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
   });
 
 
-  test("Meeting search applies inclusive date, meeting and speaker filters", async ({ page, request }) => {
+  test("Meeting search applies date, meeting, speaker and confirmed entity filters", async ({ page, request }) => {
     await signIn(page, request);
     await page.route("**/api/v1/library/search?*", async (route) => {
       const url = new URL(route.request().url());
@@ -155,6 +155,10 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       expect(url.searchParams.get("to_date")).toBe("2026-11-30");
       expect(url.searchParams.get("meeting_id")).toBe("11111111-1111-4111-8111-111111111111");
       expect(url.searchParams.get("speaker_id")).toBe("speaker_1");
+      expect(url.searchParams.get("participant")).toBe("Alex Chen");
+      expect(url.searchParams.get("customer")).toBe("Acme Corp");
+      expect(url.searchParams.get("project")).toBe("Atlas");
+      expect(url.searchParams.get("topic")).toBe("Launch");
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{
         meeting_id: "11111111-1111-4111-8111-111111111111",
         title: "Launch planning",
@@ -169,6 +173,10 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByLabel("To", { exact: true }).fill("2026-11-30");
     await page.getByLabel("Meeting").selectOption("11111111-1111-4111-8111-111111111111");
     await page.getByLabel("Speaker").fill("speaker_1");
+    await page.getByLabel("Participant").fill("Alex Chen");
+    await page.getByLabel("Customer").fill("Acme Corp");
+    await page.getByLabel("Project").fill("Atlas");
+    await page.getByLabel("Topic").fill("Launch");
     await page.getByRole("button", { name: "Search" }).click();
     await expect(page.getByText("Launch planning")).toBeVisible();
   });

@@ -109,6 +109,10 @@ export default function Home() {
   const [searchToDate, setSearchToDate] = useState("");
   const [searchMeetingId, setSearchMeetingId] = useState("");
   const [searchSpeaker, setSearchSpeaker] = useState("");
+  const [searchParticipant, setSearchParticipant] = useState("");
+  const [searchCustomer, setSearchCustomer] = useState("");
+  const [searchProject, setSearchProject] = useState("");
+  const [searchTopic, setSearchTopic] = useState("");
   const [searchFromError, setSearchFromError] = useState("");
   const [globalSearchResults, setGlobalSearchResults] = useState<MeetingSearchResult[]>([]);
   const [globalSearchBusy, setGlobalSearchBusy] = useState(false);
@@ -939,6 +943,10 @@ export default function Home() {
       if (searchToDate) query.set("to_date", searchToDate);
       if (searchMeetingId) query.set("meeting_id", searchMeetingId);
       if (searchSpeaker.trim()) query.set("speaker_id", searchSpeaker.trim());
+      if (searchParticipant.trim()) query.set("participant", searchParticipant.trim());
+      if (searchCustomer.trim()) query.set("customer", searchCustomer.trim());
+      if (searchProject.trim()) query.set("project", searchProject.trim());
+      if (searchTopic.trim()) query.set("topic", searchTopic.trim());
       const results = await apiRequest<MeetingSearchResult[]>(`/api/v1/library/search?${query.toString()}`, token);
       setGlobalSearchResults(results);
     } catch (e) {
@@ -1444,6 +1452,12 @@ export default function Home() {
               <div className="field"><label htmlFor="search-to-date">To</label><input id="search-to-date" type="date" value={searchToDate} onChange={(e) => setSearchToDate(e.target.value)} /></div>
               <div className="field"><label htmlFor="search-meeting-id">Meeting</label><select id="search-meeting-id" value={searchMeetingId} onChange={(e) => setSearchMeetingId(e.target.value)}><option value="">All meetings</option>{recordings.filter((item) => item.meeting_id).map((item) => <option key={item.meeting_id} value={item.meeting_id as string}>{item.filename}</option>)}</select></div>
               <div className="field"><label htmlFor="search-speaker-id">Speaker</label><input id="search-speaker-id" value={searchSpeaker} onChange={(e) => setSearchSpeaker(e.target.value)} placeholder="Name or speaker ID" /></div>
+            </div>
+            <div className="form-row">
+              <div className="field"><label htmlFor="search-participant">Participant</label><input id="search-participant" value={searchParticipant} onChange={(e) => setSearchParticipant(e.target.value)} placeholder="Exact name or alias" /></div>
+              <div className="field"><label htmlFor="search-customer">Customer</label><input id="search-customer" value={searchCustomer} onChange={(e) => setSearchCustomer(e.target.value)} placeholder="Exact name or alias" /></div>
+              <div className="field"><label htmlFor="search-project">Project</label><input id="search-project" value={searchProject} onChange={(e) => setSearchProject(e.target.value)} placeholder="Exact name or alias" /></div>
+              <div className="field"><label htmlFor="search-topic">Topic</label><input id="search-topic" value={searchTopic} onChange={(e) => setSearchTopic(e.target.value)} placeholder="Exact name or alias" /></div>
             </div>
             {searchFromError && <p className="form-error" role="alert">{searchFromError}</p>}
             <button className="secondary compact" type="submit" disabled={globalSearchBusy || globalSearchQuery.trim().length < 2 || Boolean(searchFromDate && searchToDate && searchFromDate > searchToDate)}>
