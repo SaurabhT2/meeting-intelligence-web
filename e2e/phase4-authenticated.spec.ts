@@ -95,6 +95,49 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByRole("heading", { name: "Repeatedly carried forward" })).toBeVisible();
   });
 
+
+  test("Meeting search applies inclusive date, meeting and speaker filters", async ({ page, request }) => {
+    await signIn(page, request);
+    await page.route("**/api/v1/library/search?*", async (route) => {
+      const url = new URL(route.request().url());
+      expect(url.searchParams.get("query")).toBe("launch");
+      expect(url.searchParams.get("from_date")).toBe("2026-11-01");
+      expect(url.searchParams.get("to_date")).toBe("2026-11-30");
+      expect(url.searchParams.get("meeting_id")).toBe("11111111-1111-4111-8111-111111111111");
+      expect(url.searchParams.get("speaker_id")).toBe("speaker_1");
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{
+        meeting_id: "11111111-1111-4111-8111-111111111111",
+        title: "Launch planning",
+        snippet: "We agreed to launch next week.",
+        rank: 0.8,
+        created_at: "2026-11-15T10:00:00Z"
+      }]) });
+    });
+    await page.goto("/");
+    await page.getByLabel("Search all meetings").fill("launch");
+    await page.getByLabel("From", { exact: true }).fill("2026-11-01");
+    await page.getByLabel("To", { exact: true }).fill("2026-11-30");
+    await page.getByLabel("Meeting").selectOption("11111111-1111-4111-8111-111111111111");
+    await page.getByLabel("Speaker").fill("speaker_1");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByText("Launch planning")).toBeVisible();
+  });
+
+  test("Meeting search rejects reversed date ranges before making a request", async ({ page, request }) => {
+    await signIn(page, request);
+    let requestCount = 0;
+    await page.route("**/api/v1/library/search?*", async (route) => {
+      requestCount += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.goto("/");
+    await page.getByLabel("Search all meetings").fill("launch");
+    await page.getByLabel("From", { exact: true }).fill("2026-11-30");
+    await page.getByLabel("To", { exact: true }).fill("2026-11-01");
+    await expect(page.getByRole("alert").getByText("Start date must be on or before end date.")).toBeVisible();
+    expect(requestCount).toBe(0);
+  });
+
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
     await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
