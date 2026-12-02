@@ -111,6 +111,17 @@ export default function Home() {
   const [verificationCode, setVerificationCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [browserRecording, setBrowserRecording] = useState(false);
+  const [browserPaused, setBrowserPaused] = useState(false);
+  const [browserElapsedSeconds, setBrowserElapsedSeconds] = useState(0);
+  const [browserNotes, setBrowserNotes] = useState<Array<{ id: string; start_seconds: number; body: string }>>([]);
+  const [browserNoteDraft, setBrowserNoteDraft] = useState("");
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const browserStreamRef = useRef<MediaStream | null>(null);
+  const browserChunksRef = useRef<Blob[]>([]);
+  const browserAccumulatedMsRef = useRef(0);
+  const browserResumedAtRef = useRef<number | null>(null);
+  const pendingBrowserNoteSyncRef = useRef<Set<string>>(new Set());
   const [uploadConsent, setUploadConsent] = useState(false);
   const [language, setLanguage] = useState("");
   const [selectedAsrModel, setSelectedAsrModel] = useState("medium");
@@ -468,6 +479,16 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [token]);
 
+  useEffect(() => {
+    if (!browserRecording || browserPaused || browserResumedAtRef.current === null) return;
+    const timer = window.setInterval(() => {
+      setBrowserElapsedSeconds(
+        (browserAccumulatedMsRef.current + Date.now() - (browserResumedAtRef.current || Date.now())) / 1000,
+      );
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [browserRecording, browserPaused]);
+
   const hasActiveRecordings = recordings.some((recording) =>
     recording.status === "queued" || recording.status === "processing"
   );
@@ -812,6 +833,124 @@ export default function Home() {
       setBusy(false);
     }
   };
+
+  const startBrowserRecording = async () => {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        throw new Error("This browser does not support microphone recording. Use a supported browser or upload an audio file.");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "";
+      const recorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : undefined);
+      browserStreamRef.current = stream;
+      browserChunksRef.current = [];
+      browserAccumulatedMsRef.current = 0;
+      browserResumedAtRef.current = Date.now();
+      setBrowserElapsedSeconds(0);
+      setBrowserNotes([]);
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) browserChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => setError("The browser microphone recording failed. Check microphone permission and try again.");
+      recorder.onstop = async () => {
+        try {
+          const captured = new Blob(browserChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          if (captured.size === 0) throw new Error("The browser did not capture any audio.");
+          const context = new AudioContext();
+          try {
+            const decoded = await context.decodeAudioData(await captured.arrayBuffer());
+            const mono = new Float32Array(decoded.length);
+            for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
+              const samples = decoded.getChannelData(channel);
+              for (let index = 0; index < samples.length; index += 1) mono[index] += samples[index] / decoded.numberOfChannels;
+            }
+            const wav = encodeMonoWav(mono, decoded.sampleRate);
+            if (wav.size > MAX_AUDIO_BYTES) throw new Error("This browser recording exceeds the 50 MiB upload limit. Record a shorter meeting.");
+            setFile(new File([wav], `browser-recording-${Date.now()}.wav`, { type: "audio/wav" }));
+            setUploadConsent(false);
+            setNotesStatus("Recording saved as a WAV file. Review your notes, confirm upload consent, then transcribe.");
+          } finally {
+            await context.close();
+          }
+        } catch (captureError) {
+          setError(captureError instanceof Error ? captureError.message : "The browser recording could not be prepared.");
+        } finally {
+          browserStreamRef.current?.getTracks().forEach((track) => track.stop());
+          browserStreamRef.current = null;
+          mediaRecorderRef.current = null;
+          setBrowserRecording(false);
+          setBrowserPaused(false);
+          browserResumedAtRef.current = null;
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start(1000);
+      setBrowserRecording(true);
+      setBrowserPaused(false);
+    } catch (captureError) {
+      setError(captureError instanceof Error ? captureError.message : "Microphone access could not be started.");
+    }
+  };
+
+  const pauseResumeBrowserRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder) return;
+    if (recorder.state === "recording") {
+      recorder.pause();
+      browserAccumulatedMsRef.current += Date.now() - (browserResumedAtRef.current || Date.now());
+      browserResumedAtRef.current = null;
+      setBrowserPaused(true);
+    } else if (recorder.state === "paused") {
+      recorder.resume();
+      browserResumedAtRef.current = Date.now();
+      setBrowserPaused(false);
+    }
+  };
+
+  const addBrowserRecordingNote = () => {
+    const body = browserNoteDraft.trim();
+    if (!body || !browserRecording) return;
+    const elapsed = (browserAccumulatedMsRef.current +
+      (browserResumedAtRef.current === null ? 0 : Date.now() - browserResumedAtRef.current)) / 1000;
+    setBrowserNotes((current) => [...current, { id: crypto.randomUUID(), start_seconds: elapsed, body }]);
+    setBrowserNoteDraft("");
+  };
+
+  const stopBrowserRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    if (recorder.state === "recording" && browserResumedAtRef.current !== null) {
+      browserAccumulatedMsRef.current += Date.now() - browserResumedAtRef.current;
+      browserResumedAtRef.current = null;
+    }
+    setBrowserElapsedSeconds(browserAccumulatedMsRef.current / 1000);
+    recorder.stop();
+  };
+
+  const syncPendingBrowserNotes = useCallback(async (jobId: string, meetingID: string, accessToken: string) => {
+    const key = `meeting-intelligence:pending-recording-notes:${jobId}`;
+    const raw = localStorage.getItem(key);
+    if (!raw || pendingBrowserNoteSyncRef.current.has(jobId)) return;
+    pendingBrowserNoteSyncRef.current.add(jobId);
+    try {
+      let pending = JSON.parse(raw) as Array<{ id: string; start_seconds: number; body: string }>;
+      while (pending.length > 0) {
+        const note = pending[0];
+        await apiRequest<WorkspaceHumanNote>(
+          `/api/v1/library/meetings/${encodeURIComponent(meetingID)}/human-notes`,
+          accessToken,
+          { method: "POST", body: JSON.stringify({ body: note.body, start_seconds: note.start_seconds }) },
+        );
+        pending = pending.slice(1);
+        if (pending.length === 0) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify(pending));
+      }
+    } finally {
+      pendingBrowserNoteSyncRef.current.delete(jobId);
+    }
+  }, []);
 
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
