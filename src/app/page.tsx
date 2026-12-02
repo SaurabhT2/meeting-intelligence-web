@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import {
@@ -20,6 +20,7 @@ import {
   type MeetingTag,
   type NotesTemplate,
   type WorkspaceHumanNote,
+  type MeetingMark,
   type MeetingIntelligencePreferences,
   type MeetingAudioDownload,
   type MeetingAudioClip,
@@ -110,6 +111,17 @@ export default function Home() {
   const [verificationCode, setVerificationCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [browserRecording, setBrowserRecording] = useState(false);
+  const [browserPaused, setBrowserPaused] = useState(false);
+  const [browserElapsedSeconds, setBrowserElapsedSeconds] = useState(0);
+  const [browserNotes, setBrowserNotes] = useState<Array<{ id: string; start_seconds: number; body: string }>>([]);
+  const [browserNoteDraft, setBrowserNoteDraft] = useState("");
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const browserStreamRef = useRef<MediaStream | null>(null);
+  const browserChunksRef = useRef<Blob[]>([]);
+  const browserAccumulatedMsRef = useRef(0);
+  const browserResumedAtRef = useRef<number | null>(null);
+  const pendingBrowserNoteSyncRef = useRef<Set<string>>(new Set());
   const [uploadConsent, setUploadConsent] = useState(false);
   const [language, setLanguage] = useState("");
   const [selectedAsrModel, setSelectedAsrModel] = useState("medium");
@@ -121,6 +133,11 @@ export default function Home() {
   const [speakerLabelBusy, setSpeakerLabelBusy] = useState<string | null>(null);
 
   const [audioClips, setAudioClips] = useState<MeetingAudioClip[]>([]);
+  const [meetingMarks, setMeetingMarks] = useState<MeetingMark[]>([]);
+  const [markBusy, setMarkBusy] = useState(false);
+  const [audioPlayerUrl, setAudioPlayerUrl] = useState<string | null>(null);
+  const [playbackSeconds, setPlaybackSeconds] = useState(0);
+  const audioPlayerRef = useRef<HTMLAudioElement>(null);
   const [clipLabel, setClipLabel] = useState("");
   const [clipStartSeconds, setClipStartSeconds] = useState("0");
   const [clipEndSeconds, setClipEndSeconds] = useState("30");
@@ -219,6 +236,22 @@ export default function Home() {
       if (active) setAudioClips(clips);
     }).catch((loadError) => {
       if (active) setClipStatus(loadError instanceof Error ? loadError.message : "Saved highlights could not be loaded.");
+    });
+    return () => { active = false; };
+  }, [session?.access_token, meeting?.meeting_id]);
+
+  useEffect(() => {
+    const accessToken = session?.access_token;
+    const activeMeetingId = meeting?.meeting_id;
+    if (!accessToken || !activeMeetingId) return;
+    let active = true;
+    apiRequest<MeetingMark[]>(
+      `/api/v1/library/meetings/${encodeURIComponent(activeMeetingId)}/marks`,
+      accessToken,
+    ).then((marks) => {
+      if (active) setMeetingMarks(marks);
+    }).catch((loadError) => {
+      if (active) setError(loadError instanceof Error ? loadError.message : "Bookmarks could not be loaded.");
     });
     return () => { active = false; };
   }, [session?.access_token, meeting?.meeting_id]);
@@ -445,6 +478,16 @@ export default function Home() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [token]);
+
+  useEffect(() => {
+    if (!browserRecording || browserPaused || browserResumedAtRef.current === null) return;
+    const timer = window.setInterval(() => {
+      setBrowserElapsedSeconds(
+        (browserAccumulatedMsRef.current + Date.now() - (browserResumedAtRef.current || Date.now())) / 1000,
+      );
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [browserRecording, browserPaused]);
 
   const hasActiveRecordings = recordings.some((recording) =>
     recording.status === "queued" || recording.status === "processing"
@@ -725,7 +768,7 @@ export default function Home() {
 
   const loadMeeting = useCallback(async (id: string) => {
     if (!token || !id.trim()) return;
-    setBusy(true); setError(""); setNotes(null); setNotesJob(null); setNotesStatus("");
+    setBusy(true); setError(""); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setMeetingMarks([]);
     try {
       const result = await apiRequest<MeetingDetail>(`/api/v1/meetings/${encodeURIComponent(id.trim())}`, token);
       setMeeting(result);
@@ -791,6 +834,159 @@ export default function Home() {
     }
   };
 
+  const startBrowserRecording = async () => {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        throw new Error("This browser does not support microphone recording. Use a supported browser or upload an audio file.");
+      }
+      setFile(null);
+      setUploadConsent(false);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "";
+      const recorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : undefined);
+      browserStreamRef.current = stream;
+      browserChunksRef.current = [];
+      browserAccumulatedMsRef.current = 0;
+      browserResumedAtRef.current = Date.now();
+      setBrowserElapsedSeconds(0);
+      setBrowserNotes([]);
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) browserChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => setError("The browser microphone recording failed. Check microphone permission and try again.");
+      recorder.onstop = async () => {
+        try {
+          const captured = new Blob(browserChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          if (captured.size === 0) throw new Error("The browser did not capture any audio.");
+          const context = new AudioContext();
+          try {
+            const decoded = await context.decodeAudioData(await captured.arrayBuffer());
+            const mono = new Float32Array(decoded.length);
+            for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
+              const samples = decoded.getChannelData(channel);
+              for (let index = 0; index < samples.length; index += 1) mono[index] += samples[index] / decoded.numberOfChannels;
+            }
+            const wav = encodeMonoWav(mono, decoded.sampleRate);
+            if (wav.size > MAX_AUDIO_BYTES) throw new Error("This browser recording exceeds the 50 MiB upload limit. Record a shorter meeting.");
+            setFile(new File([wav], `browser-recording-${Date.now()}.wav`, { type: "audio/wav" }));
+            setUploadConsent(false);
+            setNotesStatus("Recording saved as a WAV file. Review your notes, confirm upload consent, then transcribe.");
+          } finally {
+            await context.close();
+          }
+        } catch (captureError) {
+          setError(captureError instanceof Error ? captureError.message : "The browser recording could not be prepared.");
+        } finally {
+          browserStreamRef.current?.getTracks().forEach((track) => track.stop());
+          browserStreamRef.current = null;
+          mediaRecorderRef.current = null;
+          setBrowserRecording(false);
+          setBrowserPaused(false);
+          browserResumedAtRef.current = null;
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start(1000);
+      setBrowserRecording(true);
+      setBrowserPaused(false);
+    } catch (captureError) {
+      setError(captureError instanceof Error ? captureError.message : "Microphone access could not be started.");
+    }
+  };
+
+  const pauseResumeBrowserRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder) return;
+    if (recorder.state === "recording") {
+      recorder.pause();
+      browserAccumulatedMsRef.current += Date.now() - (browserResumedAtRef.current || Date.now());
+      browserResumedAtRef.current = null;
+      setBrowserPaused(true);
+    } else if (recorder.state === "paused") {
+      recorder.resume();
+      browserResumedAtRef.current = Date.now();
+      setBrowserPaused(false);
+    }
+  };
+
+  const addBrowserRecordingNote = () => {
+    const body = browserNoteDraft.trim();
+    if (!body || !browserRecording) return;
+    const elapsed = (browserAccumulatedMsRef.current +
+      (browserResumedAtRef.current === null ? 0 : Date.now() - browserResumedAtRef.current)) / 1000;
+    setBrowserNotes((current) => [...current, { id: crypto.randomUUID(), start_seconds: elapsed, body }]);
+    setBrowserNoteDraft("");
+  };
+
+  const stopBrowserRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    if (recorder.state === "recording" && browserResumedAtRef.current !== null) {
+      browserAccumulatedMsRef.current += Date.now() - browserResumedAtRef.current;
+      browserResumedAtRef.current = null;
+    }
+    setBrowserElapsedSeconds(browserAccumulatedMsRef.current / 1000);
+    recorder.stop();
+  };
+
+  const syncPendingBrowserNotes = useCallback(async (jobId: string, meetingID: string, accessToken: string) => {
+    const key = `meeting-intelligence:pending-recording-notes:${jobId}`;
+    const raw = localStorage.getItem(key);
+    if (!raw || pendingBrowserNoteSyncRef.current.has(jobId)) return;
+    pendingBrowserNoteSyncRef.current.add(jobId);
+    try {
+      let pending = JSON.parse(raw) as Array<{ id: string; start_seconds: number; body: string }>;
+      while (pending.length > 0) {
+        const note = pending[0];
+        await apiRequest<WorkspaceHumanNote>(
+          `/api/v1/library/meetings/${encodeURIComponent(meetingID)}/human-notes`,
+          accessToken,
+          { method: "POST", body: JSON.stringify({ body: note.body, start_seconds: note.start_seconds }) },
+        );
+        pending = pending.slice(1);
+        if (pending.length === 0) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify(pending));
+      }
+    } finally {
+      pendingBrowserNoteSyncRef.current.delete(jobId);
+    }
+  }, []);
+
+  const syncSavedBrowserNoteJobs = useCallback(async (accessToken: string) => {
+    const indexKey = "meeting-intelligence:pending-recording-job-ids";
+    const jobIDs = JSON.parse(localStorage.getItem(indexKey) || "[]") as string[];
+    const remaining: string[] = [];
+    for (const jobID of jobIDs) {
+      const job = await apiRequest<TranscriptionJob>(`/api/v1/transcriptions/${encodeURIComponent(jobID)}`, accessToken);
+      if (job.status === "succeeded" && job.meeting_id) {
+        await syncPendingBrowserNotes(jobID, job.meeting_id, accessToken);
+      }
+      if (localStorage.getItem(`meeting-intelligence:pending-recording-notes:${jobID}`)) remaining.push(jobID);
+    }
+    if (remaining.length > 0) localStorage.setItem(indexKey, JSON.stringify(remaining));
+    else localStorage.removeItem(indexKey);
+  }, [syncPendingBrowserNotes]);
+
+  useEffect(() => {
+    if (!token) return;
+    void syncSavedBrowserNoteJobs(token).catch((syncError) => {
+      setError(syncError instanceof Error ? syncError.message : "Saved recording notes could not be synced.");
+    });
+  }, [token, syncSavedBrowserNoteJobs]);
+
+  useEffect(() => {
+    if (!token) return;
+    recordings.forEach((recording) => {
+      if (recording.kind === "job" && recording.status === "succeeded" && recording.meeting_id) {
+        void syncPendingBrowserNotes(recording.id, recording.meeting_id, token).catch((syncError) => {
+          setError(syncError instanceof Error ? syncError.message : "Saved recording notes could not be synced.");
+        });
+      }
+    });
+  }, [token, recordings, syncPendingBrowserNotes]);
+
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || !supabase || !file) return;
@@ -826,6 +1022,17 @@ export default function Home() {
           initial_prompt: customVocabulary.trim() || null,
         }) },
       );
+      if (browserNotes.length > 0) {
+        localStorage.setItem(
+          `meeting-intelligence:pending-recording-notes:${upload.job.job_id}`,
+          JSON.stringify(browserNotes),
+        );
+        const indexKey = "meeting-intelligence:pending-recording-job-ids";
+        const pendingIDs = JSON.parse(localStorage.getItem(indexKey) || "[]") as string[];
+        if (!pendingIDs.includes(upload.job.job_id)) {
+          localStorage.setItem(indexKey, JSON.stringify([...pendingIDs, upload.job.job_id]));
+        }
+      }
       setJob(upload.job);
       try {
         const { error: storageError } = await supabase.storage.from(bucket)
@@ -863,13 +1070,22 @@ export default function Home() {
         if (!active) return;
         setJob(updated);
         if (updated.status === "succeeded" && updated.meeting_id) {
-          const detail = await apiRequest<MeetingDetail>(`/api/v1/meetings/${updated.meeting_id}`, token);
-          if (active) { setMeeting(detail); setMeetingId(detail.meeting_id); void loadRecordings(); }
+          await syncPendingBrowserNotes(updated.job_id, updated.meeting_id, token);
+          const [detail, savedNotes] = await Promise.all([
+            apiRequest<MeetingDetail>(`/api/v1/meetings/${updated.meeting_id}`, token),
+            apiRequest<WorkspaceHumanNote[]>(`/api/v1/library/meetings/${updated.meeting_id}/human-notes`, token),
+          ]);
+          if (active) {
+            setMeeting(detail);
+            setMeetingId(detail.meeting_id);
+            setHumanNotes(savedNotes);
+            void loadRecordings();
+          }
         }
       } catch (e) { if (active) setError(e instanceof Error ? e.message : "Unable to refresh job."); }
     }, 4000);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, job, loadRecordings]);
+  }, [token, job, loadRecordings, syncPendingBrowserNotes]);
 
   const generateNotes = async (regenerate = false) => {
     if (!token || !meeting) return;
@@ -1445,13 +1661,58 @@ export default function Home() {
         `/api/v1/library/meetings/${meeting.meeting_id}/audio`,
         token,
       );
-      window.location.assign(result.url);
-      setNotesStatus(`Secure audio link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
+      setAudioPlayerUrl(result.url);
+      setNotesStatus(`Audio ready. The private link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Original audio is not available for download.");
     } finally {
       setBusy(false);
     }
+  };
+
+  const addBookmark = async () => {
+    if (!token || !meeting) return;
+    setMarkBusy(true);
+    try {
+      const saved = await apiRequest<MeetingMark>(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/marks`,
+        token,
+        { method: "POST", body: JSON.stringify({ start_seconds: playbackSeconds, kind: "bookmark", label: "Bookmark" }) },
+      );
+      setMeetingMarks((current) => [...current, saved].sort((a, b) => a.start_seconds - b.start_seconds));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Bookmark could not be saved.");
+    } finally {
+      setMarkBusy(false);
+    }
+  };
+
+  const deleteBookmark = async (markId: string) => {
+    if (!token || !meeting) return;
+    setMarkBusy(true);
+    try {
+      await apiRequest<void>(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/marks/${encodeURIComponent(markId)}`,
+        token,
+        { method: "DELETE" },
+      );
+      setMeetingMarks((current) => current.filter((mark) => mark.id !== markId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Bookmark could not be deleted.");
+    } finally {
+      setMarkBusy(false);
+    }
+  };
+
+  const jumpToBookmark = (seconds: number) => {
+    const audio = audioPlayerRef.current;
+    if (!audio || !audioPlayerUrl) {
+      setClipStatus("Prepare the original audio first, then use the bookmark to jump to its timestamp.");
+      return;
+    }
+    audio.currentTime = seconds;
+    setPlaybackSeconds(seconds);
+    void audio.play().catch(() => setClipStatus("Press Play on the audio player to continue."));
   };
 
   const saveHumanNote = async (event: React.FormEvent) => {
@@ -1464,7 +1725,7 @@ export default function Home() {
         token,
         {
           method: "POST",
-          body: JSON.stringify({ body: humanNoteDraft.trim(), start_seconds: null }),
+          body: JSON.stringify({ body: humanNoteDraft.trim(), start_seconds: audioPlayerUrl ? playbackSeconds : null }),
         },
       );
       setHumanNotes((current) => [...current, saved]);
@@ -1639,7 +1900,25 @@ export default function Home() {
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <div className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
-            <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); }} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
+            <div className="clip-panel" aria-label="Browser recording">
+            <h4>Record with live notes</h4>
+            <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
+            {browserRecording ? (
+              <>
+                <p className="recording-title"><strong>{browserPaused ? "Recording paused" : "Recording in progress"}</strong> · {browserElapsedSeconds.toFixed(1)}s</p>
+                <div className="field"><label htmlFor="browser-live-note">Quick note</label><textarea id="browser-live-note" rows={2} value={browserNoteDraft} onChange={(event) => setBrowserNoteDraft(event.target.value)} placeholder="Decision, question, follow-up…" /></div>
+                <div className="action-row">
+                  <button className="secondary compact" type="button" onClick={addBrowserRecordingNote} disabled={!browserNoteDraft.trim()}>Add note at {browserElapsedSeconds.toFixed(1)}s</button>
+                  <button className="secondary compact" type="button" onClick={pauseResumeBrowserRecording}>{browserPaused ? "Resume" : "Pause"}</button>
+                  <button className="secondary compact" type="button" onClick={stopBrowserRecording}>Stop recording</button>
+                </div>
+              </>
+            ) : (
+              <button className="secondary compact" type="button" onClick={() => void startBrowserRecording()} disabled={busy}>Start browser recording</button>
+            )}
+            {browserNotes.map((note) => <p className="notes-summary" key={note.id}>{note.start_seconds.toFixed(1)}s · {note.body}</p>)}
+          </div>
+          <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" disabled={browserRecording || busy} onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); setBrowserNotes([]); setBrowserNoteDraft(""); }} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
               <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div><div className="field"><label htmlFor="custom-vocabulary">Custom vocabulary (optional)</label><input id="custom-vocabulary" maxLength={2000} value={customVocabulary} onChange={e => setCustomVocabulary(e.target.value)} placeholder="Names, acronyms, product terms, technical vocabulary…" /><small>Passed as a transcription prompt to improve recognition of domain-specific terms.</small></div>
               <label className="field"><input type="checkbox" checked={uploadConsent} onChange={e => setUploadConsent(e.target.checked)} /> I agree to upload the original audio from this device to my private Meeting Intelligence workspace for processing by my configured GPU worker. Transcript and meeting metadata will also be stored in the workspace.</label>
               <button className="primary" disabled={!file || !uploadConsent || busy || !apiConfigured || featureFlags?.shared_gpu_transcription !== true}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
@@ -1920,7 +2199,17 @@ export default function Home() {
             </div>
           )}
         </section>
-        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Download original audio</button></div><div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Load original audio</button></div>{audioPlayerUrl && <div className="clip-panel"><audio ref={audioPlayerRef} controls preload="none" src={audioPlayerUrl} onTimeUpdate={(event) => setPlaybackSeconds(event.currentTarget.currentTime)} /><p className="muted">Playback position: {playbackSeconds.toFixed(1)} seconds</p></div>}<div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+          <section className="clip-panel" aria-labelledby="meeting-bookmarks-heading">
+            <div className="panel-heading"><div><span className="panel-icon"><Clock3 /></span><div><h3 id="meeting-bookmarks-heading">Bookmarks</h3><p>Save the current playback position and jump back to it later.</p></div></div></div>
+            <div className="action-row">
+              <button className="secondary compact" type="button" onClick={() => void addBookmark()} disabled={markBusy || !audioPlayerUrl}>Bookmark current position · {playbackSeconds.toFixed(1)}s</button>
+            </div>
+            {meetingMarks.length === 0 ? <p className="muted">No bookmarks saved for this meeting.</p> : meetingMarks.map((mark) => <div className="action-row" key={mark.id}>
+              <button className="secondary compact" type="button" onClick={() => jumpToBookmark(mark.start_seconds)}>{mark.label || "Bookmark"} · {mark.start_seconds.toFixed(1)}s</button>
+              <button className="secondary compact" type="button" onClick={() => void deleteBookmark(mark.id)} disabled={markBusy}>Delete</button>
+            </div>)}
+          </section>
           <section className="clip-panel" aria-labelledby="audio-clips-heading">
             <div className="panel-heading">
               <div><span className="panel-icon"><Headphones /></span><div><h3 id="audio-clips-heading">Audio highlights</h3><p>Create and share a non-destructive clip from this recording.</p></div></div>
@@ -2030,7 +2319,7 @@ export default function Home() {
               <div className="field"><label htmlFor="human-note">Personal meeting note</label><textarea id="human-note" value={humanNoteDraft} onChange={(e) => setHumanNoteDraft(e.target.value)} rows={3} placeholder="Capture your own observations or follow-ups." /></div>
               <button className="secondary compact" type="submit" disabled={humanNotesBusy || !humanNoteDraft.trim()}>{humanNotesBusy ? "Saving…" : "Save note"}</button>
             </form>
-            {humanNotes.map((note) => <p key={note.id} className="notes-summary">{note.body}</p>)}
+            {humanNotes.map((note) => <p key={note.id} className="notes-summary">{note.start_seconds !== null ? `${note.start_seconds.toFixed(1)}s · ` : ""}{note.body}</p>)}
           </section>
           <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your configured notes worker is processing this request. You can continue using Android or web.</p></div>}</section>}
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>{notesTemplates.find((item) => item.id === selectedNotesTemplateId)?.name || "AI-generated meeting intelligence"}</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>

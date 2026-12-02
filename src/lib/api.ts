@@ -222,6 +222,17 @@ export type WorkspaceHumanNote = {
   updated_at: string;
 };
 
+export type MeetingMark = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  start_seconds: number;
+  kind: "bookmark" | "highlight";
+  label: string | null;
+  note: string | null;
+  created_at: string;
+};
+
 export type MeetingIntelligencePreferences = {
   owner_id: string;
   auto_generate_notes: boolean;
