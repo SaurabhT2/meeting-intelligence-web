@@ -44,6 +44,18 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByRole("heading", { name: "Decision ledger" })).toBeVisible();
   });
 
+  test("Promise-to-delivery dashboard loads owner-scoped analytics", async ({ page, request }) => {
+    await signIn(page, request);
+    const reportResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/v1/memory/promise-delivery") && response.status() === 200,
+    );
+    await page.goto("/delivery");
+    await expect(page.getByRole("heading", { name: "Promise to delivery" })).toBeVisible();
+    await reportResponse;
+    await expect(page.getByText("Confirmed commitments")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Delivery by owner" })).toBeVisible();
+  });
+
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
     await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
