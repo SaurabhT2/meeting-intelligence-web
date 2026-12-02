@@ -2367,7 +2367,7 @@ export default function Home() {
           <div className="notice recording-notice" role="dialog" aria-modal="true" aria-labelledby="notes-consent-title">
             <strong id="notes-consent-title">Confirm transcript processing for meeting notes</strong>
             <p>
-              Generating or regenerating notes sends this meeting's transcript text and the selected
+              Generating or regenerating notes sends the meeting transcript text and the selected
               notes template to your configured notes inference endpoint. The endpoint location and
               retention depend on your workspace configuration. This is separate from the original
               audio upload consent.
