@@ -44,6 +44,18 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByRole("heading", { name: "Decision ledger" })).toBeVisible();
   });
 
+  test("Pending decision dashboard loads owner-scoped decision aging and conflict metrics", async ({ page, request }) => {
+    await signIn(page, request);
+    const dashboardResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/v1/memory/decision-dashboard") && response.status() === 200,
+    );
+    await page.goto("/memory");
+    await expect(page.getByRole("heading", { name: "Executive Memory" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pending decision dashboard" })).toBeVisible();
+    await dashboardResponse;
+    await expect(page.getByText("with conflicts")).toBeVisible();
+  });
+
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
     await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
