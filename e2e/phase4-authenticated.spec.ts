@@ -81,6 +81,20 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByText("Suggestions never send messages.")).toBeVisible();
   });
 
+
+  test("Promise-to-delivery analytics load owner-scoped reporting metrics", async ({ page, request }) => {
+    await signIn(page, request);
+    const deliveryResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/v1/memory/promise-delivery?window_days=90") && response.status() === 200,
+    );
+    await page.goto("/delivery");
+    await expect(page.getByRole("heading", { name: "Promise to delivery" })).toBeVisible();
+    await deliveryResponse;
+    await expect(page.getByText("Confirmed commitments")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Delivery by owner" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Repeatedly carried forward" })).toBeVisible();
+  });
+
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
     await signIn(page, request);
     const commitmentsResponse = page.waitForResponse(
