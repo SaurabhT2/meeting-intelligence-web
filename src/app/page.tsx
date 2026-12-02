@@ -108,6 +108,7 @@ export default function Home() {
   const [searchToDate, setSearchToDate] = useState("");
   const [searchMeetingId, setSearchMeetingId] = useState("");
   const [searchSpeaker, setSearchSpeaker] = useState("");
+  const [searchFromError, setSearchFromError] = useState("");
   const [globalSearchResults, setGlobalSearchResults] = useState<MeetingSearchResult[]>([]);
   const [globalSearchBusy, setGlobalSearchBusy] = useState(false);
   const [assistantQuestion, setAssistantQuestion] = useState("");
@@ -924,6 +925,11 @@ export default function Home() {
   const searchMeetings = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || globalSearchQuery.trim().length < 2) return;
+    if (searchFromDate && searchToDate && searchFromDate > searchToDate) {
+      setSearchFromError("Start date must be on or before end date.");
+      return;
+    }
+    setSearchFromError("");
     setGlobalSearchBusy(true);
     setError("");
     try {
@@ -1438,7 +1444,8 @@ export default function Home() {
               <div className="field"><label htmlFor="search-meeting-id">Meeting</label><select id="search-meeting-id" value={searchMeetingId} onChange={(e) => setSearchMeetingId(e.target.value)}><option value="">All meetings</option>{recordings.filter((item) => item.meeting_id).map((item) => <option key={item.meeting_id} value={item.meeting_id as string}>{item.filename}</option>)}</select></div>
               <div className="field"><label htmlFor="search-speaker-id">Speaker</label><input id="search-speaker-id" value={searchSpeaker} onChange={(e) => setSearchSpeaker(e.target.value)} placeholder="Name or speaker ID" /></div>
             </div>
-            <button className="secondary compact" type="submit" disabled={globalSearchBusy || globalSearchQuery.trim().length < 2}>
+            {searchFromError && <p className="form-error" role="alert">{searchFromError}</p>}
+            <button className="secondary compact" type="submit" disabled={globalSearchBusy || globalSearchQuery.trim().length < 2 || Boolean(searchFromDate && searchToDate && searchFromDate > searchToDate)}>
               {globalSearchBusy ? <LoaderCircle className="spin" size={15} /> : <Search size={15} />} Search
             </button>
           </form>
