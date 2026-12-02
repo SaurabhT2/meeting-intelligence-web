@@ -96,6 +96,7 @@ export default function Home() {
   const [newTemplatePrompt, setNewTemplatePrompt] = useState("");
   const [newTemplateSections, setNewTemplateSections] = useState("Key points, Decisions, Action items, Risks");
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [templatePendingDelete, setTemplatePendingDelete] = useState<NotesTemplate | null>(null);
   const [notesJob, setNotesJob] = useState<MeetingNotesJob | null>(null);
   const [notesStatus, setNotesStatus] = useState("");
   const [error, setError] = useState("");
@@ -904,7 +905,7 @@ export default function Home() {
 
   const deleteNotesTemplate = async (template: NotesTemplate) => {
     if (!token || template.is_builtin || !template.owner_id) return;
-    if (!window.confirm(`Delete the custom template "${template.name}"? This cannot be undone.`)) return;
+    setTemplatePendingDelete(null);
     setBusy(true);
     try {
       await apiRequest<void>(`/api/v1/notes/templates/${encodeURIComponent(template.id)}`, token, { method: "DELETE" });
@@ -1708,11 +1709,21 @@ export default function Home() {
                 <strong>{template.name}</strong>
                 <div className="action-row">
                   <button className="secondary compact" type="button" onClick={() => beginEditNotesTemplate(template)} disabled={busy}>Edit</button>
-                  <button className="secondary compact" type="button" onClick={() => void deleteNotesTemplate(template)} disabled={busy}>Delete</button>
+                  <button className="secondary compact" type="button" onClick={() => setTemplatePendingDelete(template)} disabled={busy}>Delete</button>
                 </div>
               </div>
             ))}
           </div>
+          {templatePendingDelete && (
+            <div className="panel" role="alertdialog" aria-labelledby="delete-template-title" aria-describedby="delete-template-description">
+              <h4 id="delete-template-title">Delete custom template?</h4>
+              <p id="delete-template-description">Delete this custom template? This cannot be undone. Built-in templates cannot be deleted.</p>
+              <div className="action-row">
+                <button className="secondary compact" type="button" onClick={() => setTemplatePendingDelete(null)} disabled={busy}>Cancel delete</button>
+                <button className="primary compact" type="button" onClick={() => void deleteNotesTemplate(templatePendingDelete)} disabled={busy}>Confirm delete</button>
+              </div>
+            </div>
+          )}
           <form className="action-row" onSubmit={createNotesTemplate}>
             <div className="field"><label htmlFor="new-template-name">{editingTemplateId ? "Edit custom template" : "Create custom template"}</label><input id="new-template-name" value={newTemplateName} onChange={(e) => setNewTemplateName(e.target.value)} placeholder="Template name" /></div>
             <div className="field"><label htmlFor="new-template-prompt">AI instructions</label><textarea id="new-template-prompt" rows={3} value={newTemplatePrompt} onChange={(e) => setNewTemplatePrompt(e.target.value)} placeholder="What should the summary focus on?" /></div>
