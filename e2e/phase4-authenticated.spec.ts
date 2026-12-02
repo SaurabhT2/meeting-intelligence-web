@@ -68,6 +68,21 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByText("with conflicts")).toBeVisible();
   });
 
+  test("Cross-meeting risks load owner-scoped evidence and review controls", async ({ page, request }) => {
+    await signIn(page, request);
+    const risksResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/v1/memory/risks?min_severity=low") && response.status() === 200,
+    );
+    const reviewsResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/v1/memory/risk-reviews?limit=500") && response.status() === 200,
+    );
+    await page.goto("/memory");
+    await page.getByRole("button", { name: "Cross-meeting risks" }).click();
+    await expect(page.getByRole("heading", { name: "Cross-meeting risk review" })).toBeVisible();
+    await Promise.all([risksResponse, reviewsResponse]);
+    await expect(page.getByLabel("Minimum severity")).toBeVisible();
+    await expect(page.getByText("Review state is stored separately; source records are never changed.")).toBeVisible();
+  });
   test("Escalation suggestions load with review-only controls", async ({ page, request }) => {
     await signIn(page, request);
     const escalationsResponse = page.waitForResponse(

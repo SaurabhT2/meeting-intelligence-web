@@ -64,6 +64,20 @@ type PriorityEvent = {
   id: string; owner_id: string; priority_id: string; from_status: PriorityStatus | null;
   to_status: PriorityStatus; note: string | null; created_at: string;
 };
+type RiskType = "overdue_commitment" | "repeated_carry_forward" | "stale_decision" | "decision_conflict" | "priority_at_risk" | "recurring_risk";
+type RiskSeverity = "low" | "medium" | "high";
+type CrossMeetingRisk = {
+  risk_type: RiskType;
+  severity: RiskSeverity;
+  title: string;
+  detail: string;
+  subject_type: string | null;
+  subject_id: string | null;
+  meeting_ids: string[];
+  evidence: Record<string, unknown>;
+};
+type RiskReviewState = "dismissed" | "resolved";
+type RiskReview = { source_key: string; risk_type: RiskType; state: RiskReviewState; note: string | null };
 type EscalationState = "suggested" | "accepted" | "dismissed" | "resolved";
 type Escalation = {
   id: string; owner_id: string; source_key: string;
@@ -77,7 +91,7 @@ type Escalation = {
 
 type MemoryAlias = { id: string; entity_id: string; alias: string };
 type IngestionRun = { id: string; meeting_id: string; status: "processing" | "succeeded" | "failed"; attempt_count: number; error_code: string | null; updated_at: string };
-type Tab = "overview" | "decisions" | "priorities" | "escalations" | "observations" | "entities" | "timeline";
+type Tab = "overview" | "decisions" | "priorities" | "risks" | "escalations" | "observations" | "entities" | "timeline";
 type RetentionPolicy = {
   retention_days: number;
   cleanup_schedule_utc: string;
@@ -138,6 +152,10 @@ export default function ExecutiveMemoryPage() {
   const [priorityEvents, setPriorityEvents] = useState<Record<string, PriorityEvent[]>>({});
   const [priorityEventsOpen, setPriorityEventsOpen] = useState<string | null>(null);
   const [escalations, setEscalations] = useState<Escalation[]>([]);
+  const [risks, setRisks] = useState<CrossMeetingRisk[]>([]);
+  const [riskReviews, setRiskReviews] = useState<RiskReview[]>([]);
+  const [riskSeverity, setRiskSeverity] = useState<"low" | "medium" | "high">("low");
+  const [riskBusyKey, setRiskBusyKey] = useState<string | null>(null);
   const [escalationGenerationBusy, setEscalationGenerationBusy] = useState(false);
 
   const [decisionLinks, setDecisionLinks] = useState<DecisionLink[]>([]);
@@ -189,7 +207,7 @@ export default function ExecutiveMemoryPage() {
     setLoading(true);
     setError("");
     try {
-      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, decisionDashboardRow, priorityRows, escalationRows] = await Promise.all([
+      const [entityRows, aliasRows, observationRows, decisionRows, timelineRows, relationshipRows, briefingRow, decisionLinkRows, ingestionRunRows, retentionRow, decisionDashboardRow, priorityRows, escalationRows, riskResult, riskReviewRows] = await Promise.all([
         apiRequest<Entity[]>("/api/v1/memory/entities?limit=200", token),
         apiRequest<MemoryAlias[]>("/api/v1/memory/aliases?limit=500", token).catch(() => []),
         apiRequest<Observation[]>("/api/v1/memory/observations?review_state=suggested&limit=200", token),
@@ -203,6 +221,8 @@ export default function ExecutiveMemoryPage() {
         apiRequest<DecisionDashboard>("/api/v1/memory/decision-dashboard?stale_after_days=14", token).catch(() => null),
         apiRequest<Priority[]>("/api/v1/memory/priorities?limit=200", token).catch(() => []),
         apiRequest<Escalation[]>("/api/v1/memory/escalations?limit=200", token).catch(() => []),
+        apiRequest<{ risks: CrossMeetingRisk[] }>(`/api/v1/memory/risks?min_severity=${riskSeverity}`, token).catch(() => ({ risks: [] })),
+        apiRequest<RiskReview[]>("/api/v1/memory/risk-reviews?limit=500", token).catch(() => []),
       ]);
       setEntities(entityRows);
       setAliases(aliasRows);
@@ -217,12 +237,14 @@ export default function ExecutiveMemoryPage() {
       setRetentionPolicy(retentionRow);
       setDecisionDashboard(decisionDashboardRow);
       setEscalations(escalationRows);
+      setRisks(riskResult.risks);
+      setRiskReviews(riskReviewRows);
     } catch (e) {
       setError(message(e));
     } finally {
       setLoading(false);
     }
-  }, [token, briefingPeriod]);
+  }, [token, briefingPeriod, riskSeverity]);
 
   useEffect(() => {
     if (!token) return;
@@ -236,6 +258,20 @@ export default function ExecutiveMemoryPage() {
   const entityNameById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.canonical_name])), [entities]);
   const decisionTitleById = useMemo(() => new Map(decisions.map((decision) => [decision.id, decision.title])), [decisions]);
 
+  const reviewRisk = async (item: CrossMeetingRisk, state: RiskReviewState) => {
+    if (!token || riskBusyKey) return;
+    const sourceKey = [item.risk_type, item.subject_type || "workspace", item.subject_id || item.meeting_ids.join(",")].join(":");
+    setRiskBusyKey(sourceKey); setError(""); setNotice("");
+    try {
+      const updated = await apiRequest<RiskReview>("/api/v1/memory/risk-reviews", token, {
+        method: "POST",
+        body: JSON.stringify({ source_key: sourceKey, risk_type: item.risk_type, state, note: null }),
+      });
+      setRiskReviews((current) => [...current.filter((row) => row.source_key !== updated.source_key), updated]);
+      setNotice(`Risk marked ${state}. Source records remain unchanged.`);
+    } catch (e) { setError(message(e)); }
+    finally { setRiskBusyKey(null); }
+  };
   const generateEscalations = async () => {
     if (!token) return;
     setEscalationGenerationBusy(true); setError(""); setNotice("");
@@ -559,7 +595,7 @@ export default function ExecutiveMemoryPage() {
     </section>
     <nav className={styles.tabs} aria-label="Executive Memory sections">
       {([
-        ["overview", "Overview"], ["decisions", "Decision ledger"], ["priorities", "Strategic priorities"], ["escalations", "Escalations"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
+        ["overview", "Overview"], ["decisions", "Decision ledger"], ["priorities", "Strategic priorities"], ["risks", "Cross-meeting risks"], ["escalations", "Escalations"], ["observations", "Memory review"], ["entities", "People & projects"], ["timeline", "Timeline"],
       ] as [Tab, string][]).map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? styles.selected : ""}>{label}</button>)}
     </nav>
     {loading && entities.length === 0 && <div className={styles.empty}><LoaderCircle className={styles.spin} /> Loading Executive Memory…</div>}
@@ -648,6 +684,39 @@ export default function ExecutiveMemoryPage() {
           <small>Attempt {run.attempt_count} · {run.error_code || "Ingestion failed"} · {dateLabel(run.updated_at)}</small>
           <button className={styles.secondary} disabled={busyId === run.id} onClick={() => void retryIngestion(run)}>Retry ingestion</button>
         </div>)}
+    </section>}
+    {tab === "risks" && <section className={styles.section}>
+      <div className={styles.sectionHead}>
+        <div><h2>Cross-meeting risk review</h2><p>Review evidence-backed risk candidates across commitments, decisions, priorities and memory. Review state is stored separately; source records are never changed.</p></div>
+        <span>{risks.length} candidates</span>
+      </div>
+      <div className={styles.panel}>
+        <div className={styles.reviewActions}>
+          <label htmlFor="risk-min-severity">Minimum severity</label>
+          <select id="risk-min-severity" value={riskSeverity} onChange={(e) => setRiskSeverity(e.target.value as "low" | "medium" | "high")}>
+            <option value="low">All severities</option><option value="medium">Medium and high</option><option value="high">High only</option>
+          </select>
+          <button className={styles.refresh} onClick={() => void load()} disabled={loading}>Refresh risks</button>
+        </div>
+      </div>
+      {risks.length === 0 ? <div className={styles.empty}>No risks match this severity filter.</div> : <div className={styles.list}>
+        {risks.map((item) => {
+          const sourceKey = [item.risk_type, item.subject_type || "workspace", item.subject_id || item.meeting_ids.join(",")].join(":");
+          const review = riskReviews.find((row) => row.source_key === sourceKey);
+          return <article className={styles.card} key={sourceKey}>
+            <div className={styles.cardTop}><span className={styles.pill}>{item.severity} · {item.risk_type.replace(/_/g, " ")}</span><span className={styles.revision}>{review?.state || "open"}</span></div>
+            <h3>{item.title}</h3><p>{item.detail}</p>
+            {item.subject_type && item.subject_id && <div className={styles.evidence}>Source: {item.subject_type} · <code>{item.subject_id}</code></div>}
+            {item.meeting_ids.length > 0 && <div className={styles.evidence}>Meetings: {item.meeting_ids.map((id) => <code key={id}>{id} </code>)}</div>}
+            <details className={styles.searchResults}><summary>Inspect evidence</summary><pre>{JSON.stringify(item.evidence, null, 2)}</pre></details>
+            {!review && <div className={styles.reviewActions}>
+              <button className={styles.reject} disabled={riskBusyKey === sourceKey} onClick={() => void reviewRisk(item, "dismissed")}>Dismiss candidate</button>
+              <button className={styles.primary} disabled={riskBusyKey === sourceKey} onClick={() => void reviewRisk(item, "resolved")}>Mark reviewed / resolved</button>
+            </div>}
+            <small className={styles.generated}>Derived from current owner-scoped records · no source mutation</small>
+          </article>;
+        })}
+      </div>}
     </section>}
     {tab === "escalations" && <section className={styles.section}>
       <div className={styles.sectionHead}><div><h2>Commitment and decision escalations</h2><p>Review suggested escalations from overdue work, repeated carry-forwards, stale decisions, conflicts and at-risk priorities. Suggestions never send messages.</p></div><span>{escalations.filter((item) => item.state === "suggested").length} awaiting review</span></div>
