@@ -19,7 +19,7 @@ async function signIn(page: Page) {
       updated_at: new Date(now * 1000).toISOString(),
     };
     const encode = (value: unknown) => btoa(JSON.stringify(value))
-      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     const header = encode({ alg: "HS256", typ: "JWT" });
     const payload = encode({
       sub: user.id, aud: "authenticated", role: "authenticated",
