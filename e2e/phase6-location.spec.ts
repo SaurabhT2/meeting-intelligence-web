@@ -109,7 +109,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
-  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
+  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
     test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
       "Run in the dedicated mocked Phase 6 browser acceptance step.");
     await signIn(page, request);
