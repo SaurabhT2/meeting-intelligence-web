@@ -112,8 +112,8 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
-  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
-    await signIn(page, request);
+  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
