@@ -1,11 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function signIn(page: Page) {
-  // A synthetic local session is sufficient here: every authenticated API call is intercepted below.
-  // This keeps the UI acceptance deterministic and avoids using a real account or live backend.
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://nxkooahxizfbqgrsnvjd.supabase.co";
-  const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
-  await page.addInitScript(({ key }) => {
+  // All API requests are mocked; this local-only session lets the authenticated page render without a real account.
+  await page.addInitScript(() => {
     const now = Math.floor(Date.now() / 1000);
     const user = {
       id: "44444444-4444-4444-8444-444444444444",
@@ -19,22 +16,24 @@ async function signIn(page: Page) {
       updated_at: new Date(now * 1000).toISOString(),
     };
     const encode = (value: unknown) => btoa(JSON.stringify(value))
-      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
     const header = encode({ alg: "HS256", typ: "JWT" });
     const payload = encode({
       sub: user.id, aud: "authenticated", role: "authenticated",
       email: user.email, iat: now, exp: now + 3600,
     });
-    localStorage.setItem(key, JSON.stringify({
+    const session = {
       access_token: header + "." + payload + ".phase6-e2e-signature",
       token_type: "bearer",
       expires_in: 3600,
       expires_at: now + 3600,
       refresh_token: "phase6-e2e-refresh-token",
       user,
-    }));
-  }, { key: "sb-" + projectRef + "-auth-token" });
+    };
+    localStorage.setItem("sb-nxkooahxizfbqgrsnvjd-auth-token", JSON.stringify(session));
+  });
 }
+
 test.describe("Phase 6 location intelligence browser acceptance", () => {
   test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
     test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -102,6 +101,8 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
 
     await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
