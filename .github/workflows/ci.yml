@@ -89,9 +89,17 @@ jobs:
         run: npm run test:e2e
         env:
           CI: "true"
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://nxkooahxizfbqgrsnvjd.supabase.co' }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'phase6-e2e-placeholder-key' }}
+          NEXT_PUBLIC_SUPABASE_URL: ''
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ''
           NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000' }}
           NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      - name: Phase 6 mocked location browser acceptance
+        run: npx playwright test e2e/phase6-location.spec.ts
+        env:
+          CI: "true"
+          NEXT_PUBLIC_SUPABASE_URL: https://nxkooahxizfbqgrsnvjd.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: phase6-e2e-placeholder-key
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+          NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
