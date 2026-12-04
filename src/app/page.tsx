@@ -14,6 +14,7 @@ import {
   type MeetingNotes,
   type MeetingNotesJob,
   type TranscriptionJob,
+  type TranscriptionProgress,
   type WorkspaceActionItem,
   type MeetingSearchResult,
   type MeetingFolder,
@@ -52,6 +53,8 @@ type RecordingEntry = {
   source: string;
   created_at: string;
   uploaded_at: string | null;
+  updated_at: string;
+  progress: TranscriptionProgress;
   meeting_id: string | null;
   transcript_id: string | null;
   language: string | null;
@@ -59,6 +62,17 @@ type RecordingEntry = {
   error_code: string | null;
   kind: "job" | "meeting";
 };
+
+function progressFor(status: RecordingEntry["status"], heartbeatAt: string): TranscriptionProgress {
+  const stage: TranscriptionProgress["stage"] = status === "upload_pending" ? "uploading" :
+    status === "succeeded" ? "completed" : status;
+  return {
+    stage,
+    percent: status === "succeeded" ? 100 : status === "queued" ? 0 : null,
+    heartbeat_at: heartbeatAt,
+    terminal: status === "succeeded" || status === "failed" || status === "cancelled",
+  };
+}
 
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 const ALLOWED_AUDIO_TYPES = new Set([
@@ -345,7 +359,7 @@ export default function Home() {
     try {
       const [jobsResult, meetingsResult] = await Promise.all([
         supabase.from("transcription_jobs")
-          .select("id,status,source,filename,created_at,uploaded_at,meeting_id,transcript_id,language,requested_model,error_code")
+          .select("id,status,source,filename,created_at,updated_at,uploaded_at,meeting_id,transcript_id,language,requested_model,error_code")
           .eq("owner_id", sessionId)
           .order("created_at", { ascending: false })
           .limit(100),
@@ -370,6 +384,8 @@ export default function Home() {
           status: job.status as RecordingEntry["status"],
           source: job.source,
           created_at: job.created_at,
+          updated_at: job.updated_at,
+          progress: progressFor(job.status as RecordingEntry["status"], job.updated_at),
           uploaded_at: job.uploaded_at,
           meeting_id: job.meeting_id,
           transcript_id: job.transcript_id,
@@ -387,6 +403,8 @@ export default function Home() {
           status: "succeeded",
           source: meeting.source,
           created_at: meeting.created_at,
+          updated_at: meeting.created_at,
+          progress: progressFor("succeeded", meeting.created_at),
           uploaded_at: meeting.created_at,
           meeting_id: meeting.id,
           transcript_id: null,
@@ -2058,6 +2076,7 @@ export default function Home() {
                         <span className={`job-state ${recording.status}`}>{statusLabel}</span>
                       </div>
                       <p>{sourceLabel} · Added {new Date(recording.created_at).toLocaleString()}</p>
+                      {recording.kind === "job" && !recording.progress.terminal && <small>{recording.progress.stage === "processing" ? "Processing · waiting for worker update" : recording.progress.stage === "queued" ? "Queued for processing" : "Upload pending"}{recording.progress.percent !== null ? ` · ${recording.progress.percent}%` : ""} · Updated {new Date(recording.progress.heartbeat_at).toLocaleTimeString()}</small>}
                       {recording.status === "upload_pending" && <small>The upload did not complete. Choose the file above and upload it again.</small>}
                       {recording.status === "failed" && <small>{recording.error_code || "Transcription failed. Review the upload and try again."}</small>}
                       {recording.status === "succeeded" && <small>{recording.language ? `Language: ${recording.language}` : "Transcript available"}{recording.requested_model ? ` · Model: ${recording.requested_model}` : ""}</small>}

@@ -47,6 +47,13 @@ export type MeetingNotesJob = {
   template_id?: string | null;
 };
 
+export type TranscriptionProgress = {
+  stage: "uploading" | "queued" | "processing" | "completed" | "failed" | "cancelled";
+  percent: number | null;
+  heartbeat_at: string;
+  terminal: boolean;
+};
+
 export type TranscriptionJob = {
   job_id: string;
   status: "upload_pending" | "queued" | "processing" | "succeeded" | "failed" | "cancelled";
@@ -59,6 +66,7 @@ export type TranscriptionJob = {
   transcript_id: string | null;
   language: string | null;
   requested_model: string | null;
+  progress: TranscriptionProgress;
 };
 
 export class ApiRequestError extends Error {
