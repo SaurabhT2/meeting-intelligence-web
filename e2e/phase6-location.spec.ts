@@ -122,6 +122,8 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
   });
 
   test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
+    test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      "Run in the dedicated mocked Phase 6 browser acceptance step.");
     await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
