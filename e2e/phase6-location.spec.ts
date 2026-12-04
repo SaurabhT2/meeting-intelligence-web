@@ -1,44 +1,30 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-async function signIn(page: Page) {
-  // All API requests are mocked; this local-only session lets the authenticated page render without a real account.
-  await page.addInitScript(() => {
-    const now = Math.floor(Date.now() / 1000);
-    const user = {
-      id: "44444444-4444-4444-8444-444444444444",
-      aud: "authenticated",
-      role: "authenticated",
-      email: "phase6-e2e@example.test",
-      app_metadata: { provider: "email", providers: ["email"] },
-      user_metadata: {},
-      identities: [],
-      created_at: new Date(now * 1000).toISOString(),
-      updated_at: new Date(now * 1000).toISOString(),
-    };
-    const encode = (value: unknown) => btoa(JSON.stringify(value))
-      .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-    const header = encode({ alg: "HS256", typ: "JWT" });
-    const payload = encode({
-      sub: user.id, aud: "authenticated", role: "authenticated",
-      email: user.email, iat: now, exp: now + 3600,
-    });
-    const session = {
-      access_token: header + "." + payload + ".phase6-e2e-signature",
-      token_type: "bearer",
-      expires_in: 3600,
-      expires_at: now + 3600,
-      refresh_token: "phase6-e2e-refresh-token",
-      user,
-    };
-    localStorage.setItem("sb-nxkooahxizfbqgrsnvjd-auth-token", JSON.stringify(session));
-  });
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const email = process.env.E2E_EMAIL;
+const password = process.env.E2E_PASSWORD;
+
+async function signIn(page: Page, request: APIRequestContext) {
+  if (!supabaseUrl || !anonKey || !email || !password) {
+    test.skip(true, "Authenticated Phase 6 browser acceptance requires a dedicated non-production E2E account.");
+  }
+  const response = await request.post(
+    supabaseUrl + "/auth/v1/token?grant_type=password",
+    { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
+  );
+  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
+  const session = await response.json();
+  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
+  await page.addInitScript(
+    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
+    { key: "sb-" + projectRef + "-auth-token", value: session },
+  );
 }
 
 test.describe("Phase 6 location intelligence browser acceptance", () => {
-  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
-    test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      "Run in the dedicated mocked Phase 6 browser acceptance step.");
-    await signIn(page);
+  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
+    await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
     const venueId = "33333333-3333-4333-8333-333333333333";
@@ -126,7 +112,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
   test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
     test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
       "Run in the dedicated mocked Phase 6 browser acceptance step.");
-    await signIn(page);
+    await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
