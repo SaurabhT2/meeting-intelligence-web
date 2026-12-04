@@ -37,6 +37,8 @@ async function signIn(page: Page) {
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
   test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
+    test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      "Run in the dedicated mocked Phase 6 browser acceptance step.");
     await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
