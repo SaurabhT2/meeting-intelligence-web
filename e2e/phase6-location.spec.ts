@@ -102,6 +102,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
 
     await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
+    await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
 
