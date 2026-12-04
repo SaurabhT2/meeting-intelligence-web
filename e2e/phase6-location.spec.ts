@@ -1,30 +1,36 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const email = process.env.E2E_EMAIL;
-const password = process.env.E2E_PASSWORD;
-
-async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
-    test.skip(true, "Authenticated E2E requires E2E_EMAIL and E2E_PASSWORD.");
-  }
-  const response = await request.post(
-    supabaseUrl + "/auth/v1/token?grant_type=password",
-    { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
-  );
-  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
-  const session = await response.json();
-  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
-  await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
-    { key: "sb-" + projectRef + "-auth-token", value: session },
-  );
+async function signIn(page: Page) {
+  // A synthetic local session is sufficient here: every authenticated API call is intercepted below.
+  // This keeps the UI acceptance deterministic and avoids using a real account or live backend.
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://nxkooahxizfbqgrsnvjd.supabase.co";
+  const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
+  await page.addInitScript(({ key }) => {
+    const now = Math.floor(Date.now() / 1000);
+    const user = {
+      id: "44444444-4444-4444-8444-444444444444",
+      aud: "authenticated",
+      role: "authenticated",
+      email: "phase6-e2e@example.test",
+      app_metadata: { provider: "email", providers: ["email"] },
+      user_metadata: {},
+      identities: [],
+      created_at: new Date(now * 1000).toISOString(),
+      updated_at: new Date(now * 1000).toISOString(),
+    };
+    localStorage.setItem(key, JSON.stringify({
+      access_token: "phase6-e2e-access-token",
+      token_type: "bearer",
+      expires_in: 3600,
+      expires_at: now + 3600,
+      refresh_token: "phase6-e2e-refresh-token",
+      user,
+    }));
+  }, { key: "sb-" + projectRef + "-auth-token" });
 }
-
 test.describe("Phase 6 location intelligence browser acceptance", () => {
   test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
-    await signIn(page, request);
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
     const venueId = "33333333-3333-4333-8333-333333333333";
