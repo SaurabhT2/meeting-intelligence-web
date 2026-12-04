@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, UploadCloud, Users } from "lucide-react";
+import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, UploadCloud, Users } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import {
   apiConfigured,
@@ -224,6 +224,7 @@ export default function Home() {
   const [newFolderName, setNewFolderName] = useState("");
   const [newTagName, setNewTagName] = useState("");
   const [organizationBusy, setOrganizationBusy] = useState(false);
+  const [meetingDeleteBusy, setMeetingDeleteBusy] = useState(false);
 
   useEffect(() => {
     const accessToken = session?.access_token;
@@ -1428,6 +1429,35 @@ export default function Home() {
     }
   };
 
+  const deleteCurrentMeeting = async () => {
+    if (!token || !meeting) return;
+    const confirmed = window.confirm(
+      "Delete this meeting, its transcript, original audio and derived meeting data? This cannot be undone.",
+    );
+    if (!confirmed) return;
+    setMeetingDeleteBusy(true);
+    setError("");
+    try {
+      await apiRequest(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}`,
+        token,
+        { method: "DELETE" },
+      );
+      setMeeting(null);
+      setMeetingId("");
+      setNotes(null);
+      setAudioClips([]);
+      setMeetingMarks([]);
+      setAudioPlayerUrl(null);
+      await Promise.all([loadRecordings(), loadActions()]);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to delete this meeting.");
+    } finally {
+      setMeetingDeleteBusy(false);
+    }
+  };
+
   const deleteAction = async (item: WorkspaceActionItem) => {
     if (!token) return;
     setActionBusy(true);
@@ -2211,7 +2241,7 @@ export default function Home() {
             </div>
           )}
         </section>
-        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Load original audio</button></div>{audioPlayerUrl && <div className="clip-panel"><audio ref={audioPlayerRef} controls preload="none" src={audioPlayerUrl} onTimeUpdate={(event) => setPlaybackSeconds(event.currentTarget.currentTime)} /><p className="muted">Playback position: {playbackSeconds.toFixed(1)} seconds</p></div>}<div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><span className="step-label">MEETING DETAIL</span></div>
+        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Load original audio</button></div>{audioPlayerUrl && <div className="clip-panel"><audio ref={audioPlayerRef} controls preload="none" src={audioPlayerUrl} onTimeUpdate={(event) => setPlaybackSeconds(event.currentTarget.currentTime)} /><p className="muted">Playback position: {playbackSeconds.toFixed(1)} seconds</p></div>}<div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><div className="recording-actions"><span className="step-label">MEETING DETAIL</span><button className="secondary compact" type="button" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Delete meeting</button></div></div>
           <section className="clip-panel" aria-labelledby="meeting-bookmarks-heading">
             <div className="panel-heading"><div><span className="panel-icon"><Clock3 /></span><div><h3 id="meeting-bookmarks-heading">Bookmarks</h3><p>Save the current playback position and jump back to it later.</p></div></div></div>
             <div className="action-row">
