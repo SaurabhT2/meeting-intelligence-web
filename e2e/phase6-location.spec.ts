@@ -29,7 +29,7 @@ async function signIn(page: Page) {
   }, { key: "sb-" + projectRef + "-auth-token" });
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
-  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
+  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
     await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
