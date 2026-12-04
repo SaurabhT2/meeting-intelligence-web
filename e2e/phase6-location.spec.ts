@@ -90,6 +90,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
 
+    await page.getByLabel("Snapshot to name or match").selectOption(snapshotId);
     await page.getByLabel("Venue name").fill("Pune Office");
     await page.getByRole("button", { name: "Save as venue" }).click();
     await expect(page.getByText("Pune Office", { exact: true }).first()).toBeVisible();
