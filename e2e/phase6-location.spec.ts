@@ -18,8 +18,15 @@ async function signIn(page: Page) {
       created_at: new Date(now * 1000).toISOString(),
       updated_at: new Date(now * 1000).toISOString(),
     };
+    const encode = (value: unknown) => btoa(JSON.stringify(value))
+      .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const header = encode({ alg: "HS256", typ: "JWT" });
+    const payload = encode({
+      sub: user.id, aud: "authenticated", role: "authenticated",
+      email: user.email, iat: now, exp: now + 3600,
+    });
     localStorage.setItem(key, JSON.stringify({
-      access_token: "phase6-e2e-access-token",
+      access_token: header + "." + payload + ".phase6-e2e-signature",
       token_type: "bearer",
       expires_in: 3600,
       expires_at: now + 3600,
