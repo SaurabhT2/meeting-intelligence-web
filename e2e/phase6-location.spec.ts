@@ -154,7 +154,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
 
     await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
-    await page.getByLabel("Or paste a meeting UUID").fill(meetingId);
+    await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByLabel("Event name").fill("Pune Product Summit");
     await page.getByLabel("Event type").selectOption("conference");
     await page.getByLabel("First day").fill("2026-12-04");
