@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { createHmac } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
 
 const supabaseUrl = "https://meeting-intelligence-e2e.supabase.co";
 const testOwnerId = "44444444-4444-4444-8444-444444444444";
@@ -44,8 +45,8 @@ async function signIn(page: Page) {
 }
 
 test.describe("Phase 6 location intelligence browser acceptance", () => {
-  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
-    await signIn(page, request);
+  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
     const venueId = "33333333-3333-4333-8333-333333333333";
@@ -132,8 +133,8 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
-  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
-    await signIn(page, request);
+  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
