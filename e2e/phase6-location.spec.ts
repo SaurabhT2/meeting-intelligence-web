@@ -8,7 +8,7 @@ async function signIn(page: Page) {
   await page.addInitScript(
     ({ key, ownerId }) => {
       const encode = (value: unknown) =>
-        btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+        btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
       const now = Math.floor(Date.now() / 1000);
       const token = encode({ alg: "HS256", typ: "JWT" }) + "." + encode({
         aud: "authenticated", role: "authenticated", sub: ownerId,
@@ -95,8 +95,10 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
 
     await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
+    await expect.poll(() => page.evaluate(
+      (key) => localStorage.getItem(key),
+      "sb-" + new URL(supabaseUrl).hostname.split(".")[0] + "-auth-token",
+    )).not.toBeNull();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
@@ -117,8 +119,8 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
-  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
-    await signIn(page, request);
+  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
