@@ -37,9 +37,9 @@ async function signIn(page: Page) {
     }
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(session) });
   });
+  const storageKey = "sb-" + projectRef + "-auth-token";
   await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
-    { key: "sb-" + projectRef + "-auth-token", value: session },
+    "window.localStorage.setItem(" + JSON.stringify(storageKey) + ", " + JSON.stringify(JSON.stringify(session)) + ");",
   );
 }
 
