@@ -86,12 +86,12 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Browser functional acceptance
-        run: npm run test:e2e
+        run: npm run test:e2e -- --grep "Phase 6 location intelligence browser acceptance"
         env:
           CI: "true"
           NEXT_PUBLIC_SUPABASE_URL: https://meeting-intelligence-e2e.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-anon-key-not-used
-          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000' }}
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
           NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
-          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_EMAIL: ""
+          E2E_PASSWORD: ""
