@@ -5,20 +5,27 @@ const testOwnerId = "44444444-4444-4444-8444-444444444444";
 
 async function signIn(page: Page) {
   const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
+  const now = Math.floor(Date.now() / 1000);
   const user = {
     id: testOwnerId, aud: "authenticated", role: "authenticated",
     email: "meeting-intelligence-e2e@example.test",
+    email_confirmed_at: new Date().toISOString(),
+    confirmed_at: new Date().toISOString(),
     app_metadata: { provider: "email", providers: ["email"] },
-    user_metadata: {}, created_at: new Date().toISOString(),
+    user_metadata: {}, identities: [], created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(), is_anonymous: false,
   };
-  const encode = (value: unknown) =>
-    btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-  const now = Math.floor(Date.now() / 1000);
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "HS256", typ: "JWT" });
+  const payload = encode({
+    aud: "authenticated", role: "authenticated", sub: testOwnerId,
+    email: user.email, app_metadata: user.app_metadata, user_metadata: user.user_metadata,
+    session_id: "e2e-session", aal: "aal1", is_anonymous: false, iat: now, exp: now + 3600,
+  });
+  const unsignedToken = header + "." + payload;
+  const signature = createHmac("sha256", "phase6-e2e-only-signing-secret").update(unsignedToken).digest("base64url");
   const session = {
-    access_token: encode({ alg: "HS256", typ: "JWT" }) + "." + encode({
-      aud: "authenticated", role: "authenticated", sub: testOwnerId,
-      iat: now, exp: now + 3600,
-    }) + ".e2e-signature",
+    access_token: unsignedToken + "." + signature,
     refresh_token: "e2e-refresh-token", token_type: "bearer",
     expires_in: 3600, expires_at: now + 3600, user,
   };
