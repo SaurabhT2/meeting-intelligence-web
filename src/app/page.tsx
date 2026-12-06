@@ -1173,10 +1173,25 @@ export default function Home() {
         if (!active) return;
         setNotesJob(updated);
         if (updated.status === "succeeded") {
-          const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
+          const completedTemplateId = updated.template_id ?? selectedNotesTemplateId;
+          const completedTone = updated.tone ?? notesTone;
+          const completedLanguage = updated.output_language ?? notesOutputLanguage;
+          const saved = await apiRequest<NotesResponse>(
+            `/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(completedTemplateId)}&tone=${completedTone}&output_language=${completedLanguage}`,
+            token,
+          );
           if (active) {
-            setNotes(saved.notes);
-            setNotesStatus("Notes saved to your shared workspace. They are now available on Android and web.");
+            const profileStillSelected =
+              selectedNotesTemplateId === completedTemplateId &&
+              notesTone === completedTone &&
+              notesOutputLanguage === completedLanguage;
+            if (profileStillSelected) {
+              setNotes(saved.notes);
+              setNotesStatus("Notes saved to your shared workspace. They are now available on Android and web.");
+            } else {
+              setNotes(null);
+              setNotesStatus("Notes were generated for the previous profile. Select that profile to view them.");
+            }
           }
         } else if (updated.status === "failed") {
           setNotesStatus("Notes generation failed. " + (updated.error_code || "Review the local PC agent."));
