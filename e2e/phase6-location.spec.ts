@@ -1,21 +1,35 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const email = process.env.E2E_EMAIL;
-const password = process.env.E2E_PASSWORD;
+const supabaseUrl = "https://meeting-intelligence-e2e.supabase.co";
+const testOwnerId = "44444444-4444-4444-8444-444444444444";
 
-async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
-    test.skip(true, "Authenticated Phase 6 browser acceptance requires the isolated local Supabase test user.");
-  }
-  const response = await request.post(
-    supabaseUrl + "/auth/v1/token?grant_type=password",
-    { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
-  );
-  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
-  const session = await response.json();
-  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
+async function signIn(page: Page) {
+  const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
+  const user = {
+    id: testOwnerId, aud: "authenticated", role: "authenticated",
+    email: "meeting-intelligence-e2e@example.test",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: {}, created_at: new Date().toISOString(),
+  };
+  const encode = (value: unknown) =>
+    btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const now = Math.floor(Date.now() / 1000);
+  const session = {
+    access_token: encode({ alg: "HS256", typ: "JWT" }) + "." + encode({
+      aud: "authenticated", role: "authenticated", sub: testOwnerId,
+      iat: now, exp: now + 3600,
+    }) + ".e2e-signature",
+    refresh_token: "e2e-refresh-token", token_type: "bearer",
+    expires_in: 3600, expires_at: now + 3600, user,
+  };
+
+  await page.route(supabaseUrl + "/auth/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/user")) {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(user) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(session) });
+  });
   await page.addInitScript(
     ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
     { key: "sb-" + projectRef + "-auth-token", value: session },
