@@ -23,6 +23,8 @@ export type MeetingNotes = {
   action_items: Array<{ text: string; owner?: string | null; due_date?: string | null; status: string; start_seconds?: number | null }>;
   open_questions: Array<{ text: string; start_seconds?: number | null }>;
   participants: string[];
+  generation_tone?: "professional" | "concise" | "warm" | "executive";
+  generation_language?: "auto" | "en" | "hi" | "zh" | "ja" | "ko";
   sections?: Array<{
     key: string;
     heading: string;
@@ -45,6 +47,8 @@ export type MeetingNotesJob = {
   generated_by: string | null;
   error_code: string | null;
   template_id?: string | null;
+  tone?: "professional" | "concise" | "warm" | "executive";
+  output_language?: "auto" | "en" | "hi" | "zh" | "ja" | "ko";
 };
 
 export type TranscriptionProgress = {
