@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://meeting-intelligence-e2e.supabase.co";
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://meeting-intelligence-e2e.supabase.co";
 const testOwnerId = "44444444-4444-4444-8444-444444444444";
 
 async function signIn(page: Page) {
