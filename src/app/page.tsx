@@ -1152,7 +1152,7 @@ export default function Home() {
     if (!token || !meeting) return;
     setBusy(true); setError("");
     try {
-      const result = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
+      const result = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
       setNotes(result.notes);
       setNotesStatus("Saved notes are available across your devices.");
     } catch (e) { setError(e instanceof Error ? e.message : "No saved notes found."); }
@@ -1173,7 +1173,7 @@ export default function Home() {
         if (!active) return;
         setNotesJob(updated);
         if (updated.status === "succeeded") {
-          const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
+          const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
           if (active) {
             setNotes(saved.notes);
             setNotesStatus("Notes saved to your shared workspace. They are now available on Android and web.");
