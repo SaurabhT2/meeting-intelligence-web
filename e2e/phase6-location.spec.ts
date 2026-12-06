@@ -16,9 +16,9 @@ async function signIn(page: Page, request: APIRequestContext) {
   expect(response.ok(), "Local Supabase test-user sign-in must succeed").toBeTruthy();
   const session = await response.json();
   const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
+  const storageKey = "sb-" + projectRef + "-auth-token";
   await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
-    { key: "sb-" + projectRef + "-auth-token", value: session },
+    "window.localStorage.setItem(" + JSON.stringify(storageKey) + ", " + JSON.stringify(JSON.stringify(session)) + ");",
   );
 }
 
