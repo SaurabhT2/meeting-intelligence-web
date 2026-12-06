@@ -1,52 +1,30 @@
-import { createHmac } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-const supabaseUrl = "https://meeting-intelligence-e2e.supabase.co";
-const testOwnerId = "44444444-4444-4444-8444-444444444444";
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const email = process.env.E2E_EMAIL;
+const password = process.env.E2E_PASSWORD;
 
-async function signIn(page: Page) {
-  const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
-  const now = Math.floor(Date.now() / 1000);
-  const user = {
-    id: testOwnerId, aud: "authenticated", role: "authenticated",
-    email: "meeting-intelligence-e2e@example.test",
-    email_confirmed_at: new Date().toISOString(),
-    confirmed_at: new Date().toISOString(),
-    app_metadata: { provider: "email", providers: ["email"] },
-    user_metadata: {}, identities: [], created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(), is_anonymous: false,
-  };
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const header = encode({ alg: "HS256", typ: "JWT" });
-  const payload = encode({
-    aud: "authenticated", role: "authenticated", sub: testOwnerId,
-    email: user.email, app_metadata: user.app_metadata, user_metadata: user.user_metadata,
-    session_id: "e2e-session", aal: "aal1", is_anonymous: false, iat: now, exp: now + 3600,
-  });
-  const unsignedToken = header + "." + payload;
-  const signature = createHmac("sha256", "phase6-e2e-only-signing-secret").update(unsignedToken).digest("base64url");
-  const session = {
-    access_token: unsignedToken + "." + signature,
-    refresh_token: "e2e-refresh-token", token_type: "bearer",
-    expires_in: 3600, expires_at: now + 3600, user,
-  };
-
-  await page.route(supabaseUrl + "/auth/v1/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/user")) {
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(user) });
-    }
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(session) });
-  });
-  const storageKey = "sb-" + projectRef + "-auth-token";
+async function signIn(page: Page, request: APIRequestContext) {
+  if (!supabaseUrl || !anonKey || !email || !password) {
+    test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
+  }
+  const response = await request.post(
+    supabaseUrl + "/auth/v1/token?grant_type=password",
+    { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
+  );
+  expect(response.ok(), "Local Supabase test-user sign-in must succeed").toBeTruthy();
+  const session = await response.json();
+  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
   await page.addInitScript(
-    "window.localStorage.setItem(" + JSON.stringify(storageKey) + ", " + JSON.stringify(JSON.stringify(session)) + ");",
+    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
+    { key: "sb-" + projectRef + "-auth-token", value: session },
   );
 }
 
 test.describe("Phase 6 location intelligence browser acceptance", () => {
-  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
-    await signIn(page);
+  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
+    await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
     const venueId = "33333333-3333-4333-8333-333333333333";
@@ -133,8 +111,8 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
-  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
-    await signIn(page);
+  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
+    await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
