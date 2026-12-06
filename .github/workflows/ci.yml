@@ -48,9 +48,9 @@ jobs:
         continue-on-error: true
         run: set -o pipefail; npm run build 2>&1 | tee build.log
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://nxkooahxizfbqgrsnvjd.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-          NEXT_PUBLIC_API_BASE_URL: https://api.example.test
+          NEXT_PUBLIC_SUPABASE_URL: https://meeting-intelligence-e2e.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-anon-key-not-used
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
           NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
 
       - name: Upload quality diagnostics
