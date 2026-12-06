@@ -69,7 +69,7 @@ jobs:
     name: Web Playwright browser acceptance
     runs-on: ubuntu-24.04
     needs: quality
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out Web application
         uses: actions/checkout@v5
@@ -79,7 +79,43 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
+      - name: Check out API migrations and local Supabase configuration
+        run: git clone --depth 1 https://github.com/SaurabhT2/meeting-intelligence-api.git api
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Start isolated Supabase and apply migrations
+        working-directory: api
+        run: |
+          supabase start
+          supabase db reset
+
+      - name: Enable password sign-in for the synthetic local test user
+        working-directory: api
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          email='acceptance-owner@example.test'
+          password='Phase6-E2E-Only-2026!'
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "update auth.users set encrypted_password = extensions.crypt('$password', extensions.gen_salt('bf')) where email = '$email';"
+          test "$(psql "$DB_URL" -Atc "select count(*) from auth.users where email = '$email' and encrypted_password <> '';" )" = "1"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000"
+            echo "NEXT_PUBLIC_AUDIO_BUCKET=meeting-audio"
+            echo "E2E_EMAIL=$email"
+            echo "E2E_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
+      - name: Install Web dependencies
         run: npm install
 
       - name: Install Chromium and system dependencies
@@ -89,9 +125,8 @@ jobs:
         run: npm run test:e2e -- --grep "Phase 6 location intelligence browser acceptance"
         env:
           CI: "true"
-          NEXT_PUBLIC_SUPABASE_URL: https://meeting-intelligence-e2e.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-anon-key-not-used
-          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
-          NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
-          E2E_EMAIL: ""
-          E2E_PASSWORD: ""
+
+      - name: Stop isolated Supabase
+        if: always()
+        working-directory: api
+        run: supabase stop --no-backup || true
