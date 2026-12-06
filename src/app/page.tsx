@@ -160,6 +160,8 @@ export default function Home() {
   const [notes, setNotes] = useState<MeetingNotes | null>(null);
   const [notesTemplates, setNotesTemplates] = useState<NotesTemplate[]>([]);
   const [selectedNotesTemplateId, setSelectedNotesTemplateId] = useState("00000000-0000-0000-0000-000000000001");
+  const [notesTone, setNotesTone] = useState<"professional" | "concise" | "warm" | "executive">("professional");
+  const [notesOutputLanguage, setNotesOutputLanguage] = useState<"auto" | "en" | "hi" | "zh" | "ja" | "ko">("auto");
   const [newTemplateName, setNewTemplateName] = useState("");
   const [newTemplatePrompt, setNewTemplatePrompt] = useState("");
   const [newTemplateSections, setNewTemplateSections] = useState("Key points, Decisions, Action items, Risks");
@@ -813,11 +815,11 @@ export default function Home() {
       ).catch(() => []);
       setHumanNotes(savedHumanNotes);
       try {
-        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${result.meeting_id}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
+        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${result.meeting_id}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
         setNotes(saved.notes);
         setNotesStatus("Saved notes are available across your devices.");
       } catch {
-        const status = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${result.meeting_id}/notes/status?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
+        const status = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${result.meeting_id}/notes/status?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
         if (status.status !== "not_started") {
           setNotesJob(status);
           if (status.status === "queued" || status.status === "processing") {
@@ -827,7 +829,7 @@ export default function Home() {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load meeting."); }
     finally { setBusy(false); }
-  }, [token, selectedNotesTemplateId]);
+  }, [token, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
   const openMeetingNotes = async (id: string) => {
     await loadMeeting(id);
@@ -1112,11 +1114,16 @@ export default function Home() {
     setBusy(true); setError(""); setNotesStatus("Submitting notes request to the local PC agent…");
     try {
       const result = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${activeMeetingId}/notes`, token, {
-        method: "POST", body: JSON.stringify({ regenerate, template_id: selectedNotesTemplateId }),
+        method: "POST", body: JSON.stringify({
+          regenerate,
+          template_id: selectedNotesTemplateId,
+          tone: notesTone,
+          output_language: notesOutputLanguage,
+        }),
       });
       setNotesJob(result);
       if (result.status === "succeeded") {
-        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}`, token);
+        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
         setNotes(saved.notes);
         setNotesStatus("Notes saved to your shared workspace.");
       } else if (result.status === "queued" || result.status === "processing") {
@@ -1181,7 +1188,7 @@ export default function Home() {
       }
     }, 2500);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, activeMeetingId, notesJob, selectedNotesTemplateId]);
+  }, [token, activeMeetingId, notesJob, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
   const selectNotesTemplate = async (templateId: string) => {
     setSelectedNotesTemplateId(templateId);
@@ -1191,7 +1198,7 @@ export default function Home() {
     setBusy(true);
     try {
       const saved = await apiRequest<NotesResponse>(
-        `/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(templateId)}`,
+        `/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(templateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`,
         token,
       );
       setNotes(saved.notes);
@@ -2343,6 +2350,28 @@ export default function Home() {
               <label htmlFor="notes-template">Summary template</label>
               <select id="notes-template" value={selectedNotesTemplateId} onChange={(e) => void selectNotesTemplate(e.target.value)} disabled={busy}>
                 {notesTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="action-row">
+            <div className="field">
+              <label htmlFor="notes-tone">Notes tone</label>
+              <select id="notes-tone" value={notesTone} onChange={(event) => setNotesTone(event.target.value as typeof notesTone)} disabled={busy}>
+                <option value="professional">Professional</option>
+                <option value="concise">Concise</option>
+                <option value="warm">Warm</option>
+                <option value="executive">Executive</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="notes-output-language">Output language</label>
+              <select id="notes-output-language" value={notesOutputLanguage} onChange={(event) => setNotesOutputLanguage(event.target.value as typeof notesOutputLanguage)} disabled={busy}>
+                <option value="auto">Same as transcript</option>
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+                <option value="zh">Chinese</option>
+                <option value="ja">Japanese</option>
+                <option value="ko">Korean</option>
               </select>
             </div>
           </div>
