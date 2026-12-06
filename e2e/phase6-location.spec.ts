@@ -1,30 +1,38 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const email = process.env.E2E_EMAIL;
-const password = process.env.E2E_PASSWORD;
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://meeting-intelligence-e2e.supabase.co";
+const testOwnerId = "44444444-4444-4444-8444-444444444444";
 
-async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
-    test.skip(true, "Authenticated Phase 6 browser acceptance requires a dedicated non-production E2E account.");
-  }
-  const response = await request.post(
-    supabaseUrl + "/auth/v1/token?grant_type=password",
-    { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
-  );
-  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
-  const session = await response.json();
-  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
+async function signIn(page: Page) {
+  const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
   await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
-    { key: "sb-" + projectRef + "-auth-token", value: session },
+    ({ key, ownerId }) => {
+      const encode = (value: unknown) =>
+        btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      const now = Math.floor(Date.now() / 1000);
+      const token = encode({ alg: "HS256", typ: "JWT" }) + "." + encode({
+        aud: "authenticated", role: "authenticated", sub: ownerId,
+        iat: now, exp: now + 3600,
+      }) + ".e2e-signature";
+      const session = {
+        access_token: token, refresh_token: "e2e-refresh-token", token_type: "bearer",
+        expires_in: 3600, expires_at: now + 3600,
+        user: {
+          id: ownerId, aud: "authenticated", role: "authenticated",
+          email: "meeting-intelligence-e2e@example.test",
+          app_metadata: { provider: "email", providers: ["email"] },
+          user_metadata: {}, created_at: new Date().toISOString(),
+        },
+      };
+      window.localStorage.setItem(key, JSON.stringify(session));
+    },
+    { key: "sb-" + projectRef + "-auth-token", ownerId: testOwnerId },
   );
 }
 
 test.describe("Phase 6 location intelligence browser acceptance", () => {
-  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
-    await signIn(page, request);
+  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
     const venueId = "33333333-3333-4333-8333-333333333333";
@@ -110,13 +118,12 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
   });
 
   test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
-    test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      "Run in the dedicated mocked Phase 6 browser acceptance step.");
     await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
     let events: Array<Record<string, unknown>> = [];
+    let attached = false;
     const event = {
       id: eventId, owner_id: ownerId, name: "Pune Product Summit", kind: "conference",
       starts_on: "2026-12-04", ends_on: "2026-12-05", timezone: "Asia/Kolkata",
@@ -153,8 +160,24 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
         events = [event];
         return json(event, 201);
       }
-      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "PUT") return route.fulfill({ status: 204, body: "" });
-      if (path === "/api/v1/locations/events/" + eventId + "/briefing") return json(briefing);
+      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "PUT") {
+        attached = true;
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "DELETE") {
+        attached = false;
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (path === "/api/v1/locations/events/" + eventId + "/briefing") {
+        return json(attached ? briefing : {
+          ...briefing, meeting_count: 0, venues: ["Convention Centre"], linked_entities: [],
+          days: briefing.days.map((day) => ({ ...day, meetings: [], venues: [] })),
+        });
+      }
+      if (path === "/api/v1/locations/events/" + eventId && method === "DELETE") {
+        events = [];
+        return route.fulfill({ status: 204, body: "" });
+      }
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
@@ -174,5 +197,15 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await expect(page.getByText("Convention Centre, Hall A")).toBeVisible();
     await expect(page.getByText(/0?9:00(?:\\s?AM)?\\s*[·-]\\s*Customer review/)).toBeVisible();
     await expect(page.getByText(/only meetings you attached/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "Remove loaded meeting" }).click();
+    await expect(page.getByText("Meeting removed from the event. The meeting itself was not changed.")).toBeVisible();
+    expect(attached).toBe(false);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Delete event" }).click();
+    await expect(page.getByText("Event deleted. Meetings were not affected.")).toBeVisible();
+    await expect(page.getByLabel("Event")).toContainText("No events yet");
+    expect(events).toHaveLength(0);
   });
 });
