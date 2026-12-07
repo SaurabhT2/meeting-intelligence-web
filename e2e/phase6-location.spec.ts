@@ -205,7 +205,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Delete event" }).click();
     await expect(page.getByText("Event deleted. Meetings were not affected.")).toBeVisible();
-    await expect(page.getByLabel("Event")).toContainText("No events yet");
+    await expect(page.getByLabel("Event", { exact: true })).toContainText("No events yet");
     expect(events).toHaveLength(0);
   });
 });
