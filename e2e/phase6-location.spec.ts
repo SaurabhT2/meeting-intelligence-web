@@ -9,7 +9,7 @@ async function signIn(page: Page, request: APIRequestContext) {
     test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
 
-  // Exercise the actual email-OTP sign-in flow against local Supabase. Mailpit is
+  // Exercise the actual email-OTP sign-in flow against local Supabase. Inbucket is
   // isolated to this workflow; no production account or email provider is used.
   await page.goto("/");
   await page.getByLabel("Email address").fill(email!);
@@ -18,12 +18,7 @@ async function signIn(page: Page, request: APIRequestContext) {
 
   let code = "";
   await expect.poll(async () => {
-    const inboxResponse = await request.get(inbucketUrl + "/api/v1/mailbox/" + encodeURIComponent(mailbox));
-    if (!inboxResponse.ok()) return "";
-    const inbox = await inboxResponse.json() as Array<{ id?: string }>;
-    const message = inbox[0];
-    if (!message?.id) return "";
-    const detailResponse = await request.get(inbucketUrl + "/api/v1/mailbox/" + encodeURIComponent(mailbox) + "/" + encodeURIComponent(message.id));
+    const detailResponse = await request.get(inbucketUrl + "/api/v1/mailbox/" + encodeURIComponent(mailbox) + "/latest");
     if (!detailResponse.ok()) return "";
     const detail = await detailResponse.json() as { body?: { text?: string; html?: string } };
     const body = [detail.body?.text, detail.body?.html].filter((value): value is string => typeof value === "string").join("\n");
