@@ -2,7 +2,7 @@ name: Web CI
 
 on:
   push:
-    branches: [main, "feature/phase4-5-executive-memory-agents", "feature/phase6-location-intelligence", "feature/phase6-consolidated"]
+    branches: [main, "feature/phase4-5-executive-memory-agents", "feature/phase6-location-intelligence", "feature/phase6-consolidated", "chore/web-lockfile-bootstrap"]
   pull_request:
     branches: [main, "feature/phase4-5-executive-memory-agents"]
   workflow_dispatch:
@@ -31,7 +31,7 @@ jobs:
       - name: Install dependencies
         id: install
         continue-on-error: true
-        run: set -o pipefail; npm install 2>&1 | tee install.log
+        run: set -o pipefail; npm ci 2>&1 | tee install.log
 
       - name: ESLint
         id: eslint
@@ -121,7 +121,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Install Web dependencies
-        run: npm install
+        run: npm ci
 
       - name: Install Chromium and system dependencies
         run: npx playwright install --with-deps chromium
