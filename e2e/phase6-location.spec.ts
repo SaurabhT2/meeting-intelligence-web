@@ -1,9 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
 
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
-const mailpitUrl = (process.env.MAILPIT_URL || "http://127.0.0.1:54324").replace(/\\/$/, "");
+const mailpitUrl = (process.env.MAILPIT_URL || "http://127.0.0.1:54324").replace(/\/$/, "");
 
 async function signIn(page: Page, request: APIRequestContext) {
   if (!email || !password) {
@@ -27,10 +26,10 @@ async function signIn(page: Page, request: APIRequestContext) {
     const detailResponse = await request.get(mailpitUrl + "/api/v1/message/" + encodeURIComponent(message.ID));
     if (!detailResponse.ok()) return "";
     const detail = await detailResponse.json() as Record<string, unknown>;
-    const body = [detail.Text, detail.HTML, detail.Snippet].filter((value): value is string => typeof value === "string").join("\\n");
-    code = body.match(/\\b\\d{6}\\b/)?.[0] || "";
+    const body = [detail.Text, detail.HTML, detail.Snippet].filter((value): value is string => typeof value === "string").join("\n");
+    code = body.match(/\b\d{6}\b/)?.[0] || "";
     return code;
-  }, { timeout: 20_000 }).toMatch(/^\\d{6}$/);
+  }, { timeout: 20_000 }).toMatch(/^\d{6}$/);
 
   await page.getByLabel("Six-digit email code").fill(code);
   await page.getByRole("button", { name: "Verify and sign in" }).click();
