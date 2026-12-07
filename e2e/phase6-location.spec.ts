@@ -13,8 +13,9 @@ async function signIn(page: Page, request: APIRequestContext) {
     supabaseUrl + "/auth/v1/token?grant_type=password",
     { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
   );
-  expect(response.ok(), "Local Supabase test-user sign-in must succeed").toBeTruthy();
-  const session = await response.json();
+  const responseBody = await response.text();
+  expect(response.ok(), "Local Supabase test-user sign-in must succeed: " + responseBody).toBeTruthy();
+  const session = JSON.parse(responseBody);
   const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
   const storageKey = "sb-" + projectRef + "-auth-token";
   await page.addInitScript(
