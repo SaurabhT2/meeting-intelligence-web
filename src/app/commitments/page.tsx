@@ -45,8 +45,9 @@ export default function CommitmentsPage() {
   const [notice, setNotice] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [events, setEvents] = useState<Record<string, CommitmentEvent[]>>({});
-  const [carryMeeting, setCarryMeeting] = useState<Record<string, string>>({});
-  const [carryDueDate, setCarryDueDate] = useState<Record<string, string>>({});
+  const [suggestionTarget, setSuggestionTarget] = useState("");
+  const [carrySuggestions, setCarrySuggestions] = useState<Commitment[]>([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [closeEvidence, setCloseEvidence] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -93,6 +94,32 @@ export default function CommitmentsPage() {
     return () => { active = false; };
   }, [token, load]);
 
+  const loadSuggestions = useCallback(async () => {
+    if (!token || !suggestionTarget) return;
+    setSuggestionsLoading(true);
+    try {
+      const rows = await apiRequest<Commitment[]>(
+        `/api/v1/commitments/carry-forward-suggestions?meeting_id=${encodeURIComponent(suggestionTarget)}&limit=50`,
+        token,
+      );
+      setCarrySuggestions(rows);
+    } catch (e) {
+      setError(friendlyError(e));
+      setCarrySuggestions([]);
+    } finally {
+      setSuggestionsLoading(false);
+    }
+  }, [token, suggestionTarget]);
+
+  useEffect(() => {
+    if (!token || !suggestionTarget) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void loadSuggestions();
+    });
+    return () => { active = false; };
+  }, [token, suggestionTarget, loadSuggestions]);
+
   const visible = useMemo(() => items.filter((item) => {
     if (filter === "suggested") return item.review_state === "suggested";
     if (filter === "confirmed") return item.review_state === "confirmed" && item.status === "open";
@@ -129,23 +156,16 @@ export default function CommitmentsPage() {
     finally { setBusyId(null); }
   };
 
-  const carry = async (item: Commitment) => {
-    if (!token) return;
-    const meeting_id = (carryMeeting[item.id] || "").trim();
-    if (!meetings.some((meeting) => meeting.id === meeting_id && meeting.id !== item.meeting_id)) {
-      setError("Choose another meeting from your workspace."); return;
-    }
+  const carrySuggestion = async (item: Commitment) => {
+    if (!token || !suggestionTarget) return;
     setBusyId(item.id); setError(""); setNotice("");
     try {
       await apiRequest<Commitment>(`/api/v1/commitments/${item.id}/carry-forward`, token, {
         method: "POST",
-        body: JSON.stringify(carryDueDate[item.id]
-          ? { meeting_id, due_date: carryDueDate[item.id], update_due_date: true }
-          : { meeting_id, update_due_date: false }),
+        body: JSON.stringify({ meeting_id: suggestionTarget, update_due_date: false }),
       });
-      setCarryMeeting((current) => ({ ...current, [item.id]: "" }));
-      setNotice("Commitment carried forward. Refreshing the ledger…");
-      await load();
+      setNotice("Commitment carried forward to the selected meeting.");
+      await Promise.all([load(), loadSuggestions()]);
     } catch (e) { setError(friendlyError(e)); }
     finally { setBusyId(null); }
   };
@@ -178,6 +198,37 @@ export default function CommitmentsPage() {
       <div><span>Confirmed and open</span><strong>{items.filter((x) => x.review_state === "confirmed" && x.status === "open").length}</strong></div>
       <div><span>Closed</span><strong>{items.filter((x) => x.status === "done").length}</strong></div>
     </section>
+    <section className={styles.suggestionPanel}>
+      <div className={styles.suggestionHeader}>
+        <div>
+          <h2>Automatic carry-forward suggestions</h2>
+          <p>Choose a meeting and the ledger will find confirmed, open commitments from your other meetings. Nothing moves until you approve it.</p>
+        </div>
+      </div>
+      <label htmlFor="carry-forward-target">Prepare commitments for</label>
+      <select id="carry-forward-target" value={suggestionTarget} onChange={(e) => { setCarrySuggestions([]); setSuggestionsLoading(false); setSuggestionTarget(e.target.value); }}>
+        <option value="">Choose a meeting</option>
+        {meetings.map((meeting) => <option key={meeting.id} value={meeting.id}>{meeting.title || "Untitled meeting"} · {new Date(meeting.created_at).toLocaleDateString()}</option>)}
+      </select>
+      {!suggestionTarget
+        ? <p className={styles.suggestionHint}>Select a meeting to discover eligible commitments automatically.</p>
+        : suggestionsLoading
+          ? <p className={styles.suggestionHint}><LoaderCircle className={styles.spin} /> Finding eligible commitments…</p>
+          : carrySuggestions.length === 0
+            ? <p className={styles.suggestionHint}>No eligible open commitments were found for this meeting.</p>
+            : <div className={styles.suggestionList}>
+              {carrySuggestions.map((item) => <article className={styles.suggestionCard} key={item.id}>
+                <div>
+                  <h3>{item.text}</h3>
+                  <p>{item.assignee ? `Owner: ${item.assignee} · ` : "Owner not assigned · "}{item.due_date ? `Due ${dateLabel(item.due_date)}` : "No due date"}</p>
+                  <small>From meeting {item.meeting_id.slice(0, 8)}</small>
+                </div>
+                <button className={styles.secondary} disabled={busyId === item.id} onClick={() => void carrySuggestion(item)}>
+                  <Clock3 size={15} /> Approve carry-forward
+                </button>
+              </article>)}
+            </div>}
+    </section>
     <nav className={styles.filters} aria-label="Filter commitments">
       {(["all", "suggested", "confirmed", "closed"] as Filter[]).map((value) => <button key={value} onClick={() => setFilter(value)} className={filter === value ? styles.selected : ""}>{value === "all" ? "All" : value === "suggested" ? "Needs review" : value === "confirmed" ? "Open" : "Closed"}</button>)}
     </nav>
@@ -197,7 +248,6 @@ export default function CommitmentsPage() {
           {item.review_state === "suggested" && <div className={styles.actions}><button className={styles.confirm} disabled={busyId === item.id} onClick={() => void review(item, "confirmed")}><Check size={15} /> Confirm</button><button className={styles.reject} disabled={busyId === item.id} onClick={() => void review(item, "rejected")}><X size={15} /> Reject</button></div>}
           {item.review_state === "confirmed" && item.status === "open" && <div className={styles.management}>
             <div className={styles.actionBlock}><label htmlFor={`close-${item.id}`}>Closure evidence</label><textarea id={`close-${item.id}`} rows={2} value={closeEvidence[item.id] || ""} onChange={(e) => setCloseEvidence((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="What evidence demonstrates completion?" /><button className={styles.confirm} disabled={busyId === item.id || !(closeEvidence[item.id] || "").trim()} onClick={() => void close(item)}><Check size={15} /> Close commitment</button></div>
-            <div className={styles.actionBlock}><label htmlFor={`carry-${item.id}`}>Carry into another meeting</label><select id={`carry-${item.id}`} value={carryMeeting[item.id] || ""} onChange={(e) => setCarryMeeting((current) => ({ ...current, [item.id]: e.target.value }))}><option value="">Choose a meeting</option>{meetings.filter((meeting) => meeting.id !== item.meeting_id).map((meeting) => <option key={meeting.id} value={meeting.id}>{meeting.title || "Untitled meeting"} · {new Date(meeting.created_at).toLocaleDateString()}</option>)}</select><label htmlFor={`due-${item.id}`}>Optional revised due date</label><input id={`due-${item.id}`} type="date" value={carryDueDate[item.id] || ""} onChange={(e) => setCarryDueDate((current) => ({ ...current, [item.id]: e.target.value }))} /><button className={styles.secondary} disabled={busyId === item.id || !(carryMeeting[item.id] || "").trim()} onClick={() => void carry(item)}><Clock3 size={15} /> Carry forward</button></div>
           </div>}
           {item.closure_evidence && <p className={styles.closure}><strong>Closure evidence:</strong> {item.closure_evidence}</p>}
           {expandedId === item.id && <div className={styles.timeline}><strong>Lifecycle history</strong>{!events[item.id] ? <span>Loading history…</span> : events[item.id].length === 0 ? <span>No events recorded.</span> : events[item.id].map((event) => <div className={styles.event} key={event.id}><span>{event.event_type.replaceAll("_", " ")}</span><time>{new Date(event.created_at).toLocaleString()}</time>{event.evidence && <p>{event.evidence}</p>}</div>)}</div>}

@@ -14,9 +14,17 @@ type Provider = {
   mode: string;
   status: string;
 };
+type IntegrationConnection = {
+  id: string;
+  provider: string;
+  status: string;
+  granted_scopes: string[];
+  external_account_id?: string | null;
+  metadata?: Record<string, unknown>;
+};
 type IntegrationResponse = {
   providers: Provider[];
-  connections: Array<{ id: string; provider: string; status: string; granted_scopes: string[] }>;
+  connections: IntegrationConnection[];
   webhooks: Webhook[];
 };
 type Webhook = {
@@ -87,6 +95,29 @@ export default function IntegrationsPage() {
     let active = true;
     void Promise.resolve().then(() => { if (active) void load(); });
     return () => { active = false; };
+  }, [token, load]);
+
+  const connectGoogleWorkspace = async () => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await apiRequest<{
+        authorization_url: string;
+        requested_scopes: string[];
+      }>("/api/v1/integrations/oauth/google/start", token, { method: "POST" });
+      window.location.assign(result.authorization_url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to start Google Workspace authorization.");
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!token) return;
+    const refreshOnReturn = () => { void load(); };
+    window.addEventListener("focus", refreshOnReturn);
+    return () => window.removeEventListener("focus", refreshOnReturn);
   }, [token, load]);
 
   const savePreferences = async (event: React.FormEvent) => {
@@ -264,7 +295,20 @@ export default function IntegrationsPage() {
       </section>
 
       <section className="panel">
-        <div className="panel-heading"><div><span className="panel-icon"><ShieldCheck /></span><div><h2>Provider connections</h2><p>Provider directory only: provider-specific OAuth adapters and account connection flows are still outstanding.</p></div></div></div>
+        <div className="panel-heading">
+          <div><span className="panel-icon"><ShieldCheck /></span><div><h2>Google Workspace</h2><p>Connect Gmail and Google Calendar for approval-bound follow-up delivery and event creation.</p></div></div>
+          <button className="primary compact" onClick={() => void connectGoogleWorkspace()} disabled={busy}>
+            <Link2 size={15} /> {data?.connections.some((connection) => ["gmail", "google_calendar"].includes(connection.provider) && connection.status === "connected") ? "Reconnect Google" : "Connect Google"}
+          </button>
+        </div>
+        <p className="muted">Requested permissions: send email and create calendar events only. Meeting Intelligence never reads your inbox or lists your calendar. Every external action still requires explicit approval. After Google consent, return to this tab; connection status refreshes automatically.</p>
+        {data?.connections.some((connection) => ["gmail", "google_calendar"].includes(connection.provider) && connection.status === "connected") && (
+          <div className="notice"><ShieldCheck size={16} /> Google Workspace connection active. Account: {String(data.connections.find((connection) => connection.provider === "gmail" && connection.status === "connected")?.external_account_id || data.connections.find((connection) => connection.provider === "google_calendar" && connection.status === "connected")?.external_account_id || "verified Google account")}.</div>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading"><div><span className="panel-icon"><ShieldCheck /></span><div><h2>Provider directory</h2><p>Additional provider adapters can be enabled as their OAuth and execution contracts are implemented.</p></div></div></div>
         <div className="recording-list">
           {(data?.providers || []).map((provider) => {
             const connected = data?.connections.some((connection) => connection.provider === provider.provider && connection.status === "connected");
