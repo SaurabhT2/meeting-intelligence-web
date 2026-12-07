@@ -1,30 +1,30 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
 
-async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
-    test.skip(true, "Authenticated Phase 6 browser acceptance requires a dedicated non-production E2E account.");
+async function signIn(page: Page) {
+  if (!email || !password) {
+    test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
-  const response = await request.post(
-    supabaseUrl + "/auth/v1/token?grant_type=password",
-    { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
-  );
-  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
-  const session = await response.json();
-  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
-  await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
-    { key: "sb-" + projectRef + "-auth-token", value: session },
-  );
-}
+  await page.goto("/");
+  const authState = await page.evaluate(async (credentials) => {
+    const signIn = (window as Window & {
+      __phase6E2ESignIn?: (email: string, password: string) => Promise<{
+        error: string | null; hasSession: boolean; email: string | null;
+      }>;
+    }).__phase6E2ESignIn;
+    if (!signIn) throw new Error("The test-only Supabase sign-in hook was not initialized.");
+    return await signIn(credentials.email, credentials.password);
+  }, { email: email!, password: password! });
+  expect(authState.error, "Supabase SDK sign-in must succeed").toBeNull();
+  expect(authState.hasSession, "Supabase SDK must persist a signed-in session").toBe(true);
 
+}
 test.describe("Phase 6 location intelligence browser acceptance", () => {
-  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
-    await signIn(page, request);
+  test.describe.configure({ mode: "serial" });
+  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
     const venueId = "33333333-3333-4333-8333-333333333333";
@@ -85,10 +85,13 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
+    page.on("pageerror", (error) => console.log("Phase 6 page error:", error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") console.log("Phase 6 browser console error:", message.text());
+    });
     await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
+    await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
@@ -109,14 +112,13 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
   });
 
-  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
-    test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      "Run in the dedicated mocked Phase 6 browser acceptance step.");
-    await signIn(page, request);
+  test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
     let events: Array<Record<string, unknown>> = [];
+    let attached = false;
     const event = {
       id: eventId, owner_id: ownerId, name: "Pune Product Summit", kind: "conference",
       starts_on: "2026-12-04", ends_on: "2026-12-05", timezone: "Asia/Kolkata",
@@ -153,26 +155,57 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
         events = [event];
         return json(event, 201);
       }
-      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "PUT") return route.fulfill({ status: 204, body: "" });
-      if (path === "/api/v1/locations/events/" + eventId + "/briefing") return json(briefing);
+      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "PUT") {
+        attached = true;
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "DELETE") {
+        attached = false;
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (path === "/api/v1/locations/events/" + eventId + "/briefing") {
+        return json(attached ? briefing : {
+          ...briefing, meeting_count: 0, venues: ["Convention Centre"], linked_entities: [],
+          days: briefing.days.map((day) => ({ ...day, meetings: [], venues: [] })),
+        });
+      }
+      if (path === "/api/v1/locations/events/" + eventId && method === "DELETE") {
+        events = [];
+        return route.fulfill({ status: 204, body: "" });
+      }
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
+    page.on("pageerror", (error) => console.log("Phase 6 page error:", error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") console.log("Phase 6 browser console error:", message.text());
+    });
     await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
+    await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByLabel("Event name").fill("Pune Product Summit");
     await page.getByLabel("Event type").selectOption("conference");
     await page.getByLabel("First day").fill("2026-12-04");
     await page.getByLabel("Last day (optional)").fill("2026-12-05");
-    await page.getByLabel("Time zone, for example Asia/Kolkata").fill("Asia/Kolkata");
+    await page.getByLabel("Time zone").fill("Asia/Kolkata");
     await page.getByRole("button", { name: "Create event" }).click();
     await expect(page.getByText("Event created. Attach meetings to it to build the briefing.")).toBeVisible();
     await page.getByRole("button", { name: "Attach loaded meeting" }).click();
-    await expect(page.getByText("Meeting attached to Pune Product Summit.")).toBeVisible();
+    await expect(page.getByText(/Meeting attached to Pune Product Summit/)).toBeVisible();
     await page.getByRole("button", { name: "Show briefing" }).click();
-    await expect(page.getByText("Convention Centre, Hall A")).toBeVisible();
-    await expect(page.getByText(/0?9:00(?:\\s?AM)?\\s*[·-]\\s*Customer review/)).toBeVisible();
-    await expect(page.getByText(/only meetings you attached/i)).toBeVisible();
+    await expect(page.getByText(/Venues: Convention Centre, Hall A/)).toBeVisible();
+    await expect(page.getByText(/0?9:00(?:\s?AM)?\s*[·-]\s*Customer review/)).toBeVisible();
+    await expect(page.getByText(/Grouping is explicit: only meetings you attach are included/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Remove loaded meeting" }).click();
+    await expect(page.getByText("Meeting removed from the event. The meeting itself was not changed.")).toBeVisible();
+    expect(attached).toBe(false);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Delete event" }).click();
+    await expect(page.getByText("Event deleted. Meetings were not affected.")).toBeVisible();
+    await expect(page.getByLabel("Event", { exact: true })).toContainText("No events yet");
+    expect(events).toHaveLength(0);
   });
 });
