@@ -4,16 +4,23 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
+const otherEmail = process.env.E2E_OTHER_EMAIL;
+const otherPassword = process.env.E2E_OTHER_PASSWORD;
 
-async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
-    test.skip(true, "Authenticated E2E requires E2E_EMAIL and E2E_PASSWORD.");
+async function signInAs(
+  page: Page,
+  request: APIRequestContext,
+  userEmail: string,
+  userPassword: string,
+) {
+  if (!supabaseUrl || !anonKey) {
+    test.skip(true, "Authenticated E2E requires the isolated local Supabase configuration.");
   }
   const response = await request.post(
     supabaseUrl + "/auth/v1/token?grant_type=password",
     {
       headers: { apikey: anonKey! },
-      data: { email: email!, password: password! },
+      data: { email: userEmail, password: userPassword },
     },
   );
   expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
@@ -24,6 +31,13 @@ async function signIn(page: Page, request: APIRequestContext) {
     ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
     { key: storageKey, value: session },
   );
+}
+
+async function signIn(page: Page, request: APIRequestContext) {
+  if (!email || !password) {
+    test.skip(true, "Authenticated E2E requires E2E_EMAIL and E2E_PASSWORD.");
+  }
+  await signInAs(page, request, email!, password!);
 }
 
 test.describe("Authenticated Phase 4 browser acceptance", () => {
@@ -282,5 +296,32 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
     await commitmentsResponse;
     await expect(page.getByText("Total current commitments")).toBeVisible();
+  });
+
+  test("Commitment Ledger isolates records between two authenticated owners", async ({ browser, request }) => {
+    if (!email || !password || !otherEmail || !otherPassword) {
+      test.skip(true, "Two-owner acceptance requires both isolated local Supabase test identities.");
+    }
+    const ownerOneContext = await browser.newContext();
+    const ownerTwoContext = await browser.newContext();
+    try {
+      const ownerOnePage = await ownerOneContext.newPage();
+      const ownerTwoPage = await ownerTwoContext.newPage();
+      await signInAs(ownerOnePage, request, email!, password!);
+      await signInAs(ownerTwoPage, request, otherEmail!, otherPassword!);
+
+      await ownerOnePage.goto("/commitments");
+      await expect(ownerOnePage.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
+      await expect(ownerOnePage.getByText("Owner one private commitment", { exact: true })).toBeVisible();
+      await expect(ownerOnePage.getByText("Owner two private commitment", { exact: true })).toHaveCount(0);
+
+      await ownerTwoPage.goto("/commitments");
+      await expect(ownerTwoPage.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
+      await expect(ownerTwoPage.getByText("Owner two private commitment", { exact: true })).toBeVisible();
+      await expect(ownerTwoPage.getByText("Owner one private commitment", { exact: true })).toHaveCount(0);
+    } finally {
+      await ownerOneContext.close();
+      await ownerTwoContext.close();
+    }
   });
 });
