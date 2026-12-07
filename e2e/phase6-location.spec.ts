@@ -15,6 +15,11 @@ async function signIn(page: Page, request: APIRequestContext) {
   });
   expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
   const session = await response.json();
+  // The raw GoTrue token endpoint may omit the derived expires_at field that
+  // supabase-js adds when it normalizes a password sign-in response.
+  if (typeof session.expires_at !== "number") {
+    session.expires_at = Math.floor(Date.now() / 1000) + Number(session.expires_in ?? 3600);
+  }
   // Match Supabase JS's default browser storage key for local Supabase.
   // The internal GoTrueClient storageKey property is not a stable public API.
   const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
