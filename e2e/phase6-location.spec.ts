@@ -25,8 +25,10 @@ async function signIn(page: Page, request: APIRequestContext) {
   expect(error, "Supabase client must normalize the local test session").toBeNull();
   const browserSession = normalized.session ?? session;
   const storageKey = (authClient.auth as unknown as { storageKey: string }).storageKey;
-  await page.goto("/");
-  await page.evaluate(
+  // Install the session before the application bundle initializes Supabase.
+  // Writing localStorage after the app has mounted can leave its singleton auth
+  // client holding the initial null session even though the token is present.
+  await page.addInitScript(
     ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
     { key: storageKey, value: browserSession },
   );
