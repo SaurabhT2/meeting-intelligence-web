@@ -1,0 +1,210 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, CheckCircle2, CircleAlert, Database, FileAudio, LockKeyhole, ShieldCheck, Workflow } from "lucide-react";
+import Link from "next/link";
+import type { Session } from "@supabase/supabase-js";
+
+import { apiConfigured, getFeatureFlags, type FeatureFlags } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
+import styles from "./privacy.module.css";
+
+const dataFlows = [
+  {
+    icon: FileAudio,
+    title: "1. Capture and upload",
+    body: "Audio is captured by the client and uploaded to the private meeting-audio bucket using a short-lived signed upload URL. The storage bucket is not public.",
+  },
+  {
+    icon: LockKeyhole,
+    title: "2. Transcription",
+    body: "The Local Agent can run Faster-Whisper or whisper.cpp on the configured workstation. It receives jobs through the API and does not hold Supabase database credentials.",
+  },
+  {
+    icon: Database,
+    title: "3. Meeting intelligence",
+    body: "Meeting metadata, transcripts, notes, commitments and retrieval indexes are stored in owner-scoped Supabase data stores. Database row-level security is part of the access boundary.",
+  },
+  {
+    icon: Workflow,
+    title: "4. Actions and notifications",
+    body: "Workflow actions require an approval decision and create audit history. Notifications are owner-scoped; Android push delivery is optional and depends on configured Firebase credentials.",
+  },
+];
+
+export default function PrivacyPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [flags, setFlags] = useState<FeatureFlags | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (active) {
+        setSession(data.session);
+        setAuthReady(true);
+      }
+    }).catch(() => {
+      if (active) setAuthReady(true);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthReady(true);
+      setFlags(null);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const token = session?.access_token ?? null;
+
+  const load = useCallback(async () => {
+    if (!token || !apiConfigured) return;
+    setLoading(true);
+    setError("");
+    try {
+      setFlags(await getFeatureFlags(token));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Privacy configuration could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token || !apiConfigured) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, load]);
+
+  if (!authReady) {
+    return <main className={styles.page}><p>Loading privacy centre…</p></main>;
+  }
+
+  if (!session) {
+    return (
+      <main className={styles.page}>
+        <Link className={styles.back} href="/"><ArrowLeft size={16} /> Back to workspace</Link>
+        <section className={styles.panel}>
+          <ShieldCheck size={28} />
+          <h1>Privacy centre</h1>
+          <p>Sign in to view the processing configuration for this workspace.</p>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className={styles.page}>
+      <Link className={styles.back} href="/"><ArrowLeft size={16} /> Back to workspace</Link>
+      <header className={styles.header}>
+        <div className={styles.eyebrow}>WORKSPACE TRANSPARENCY</div>
+        <h1>Privacy centre</h1>
+        <p>How meeting data moves through the system, which safeguards are in place, and which controls still need completion.</p>
+      </header>
+
+      {error && <div className={styles.error}><CircleAlert size={16} /> {error}</div>}
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
+          <div><h2>Current processing configuration</h2><p>Live feature flags from the API; these are configuration indicators, not proof of how a specific meeting was processed.</p></div>
+          <button className={styles.refresh} type="button" onClick={() => void load()} disabled={loading || !apiConfigured}>
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+        <div className={styles.statusGrid}>
+          <div className={styles.statusCard}>
+            <span>Cloud inference</span>
+            <strong className={flags?.cloud_inference ? styles.warning : styles.good}>
+              {flags ? (flags.cloud_inference ? "Feature enabled" : "Disabled") : "Not loaded"}
+            </strong>
+            <small>Keep disabled until provider, data scope, region, retention and per-workflow consent are approved.</small>
+          </div>
+          <div className={styles.statusCard}>
+            <span>Shared GPU transcription</span>
+            <strong>{flags ? (flags.shared_gpu_transcription ? "Enabled" : "Disabled") : "Not loaded"}</strong>
+            <small>Local workstation processing; actual availability depends on the worker heartbeat.</small>
+          </div>
+          <div className={styles.statusCard}>
+            <span>Live transcription</span>
+            <strong>{flags ? (flags.live_transcription ? "Enabled" : "Disabled") : "Not loaded"}</strong>
+            <small>Client and server support does not replace device-level acceptance.</small>
+          </div>
+          <div className={styles.statusCard}>
+            <span>Meeting assistant</span>
+            <strong>{flags ? (flags.meeting_assistant ? "Enabled" : "Disabled") : "Not loaded"}</strong>
+            <small>Responses are grounded in owner-scoped meeting data and configured model availability.</small>
+          </div>
+        </div>
+        {!apiConfigured && <p className={styles.note}>The API base URL is not configured in this Web environment, so live feature flags are unavailable.</p>}
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
+          <div><h2>Data flow</h2><p>System-level path from capture to governed action.</p></div>
+        </div>
+        <div className={styles.flowList}>
+          {dataFlows.map((item) => {
+            const Icon = item.icon;
+            return (
+              <article className={styles.flowItem} key={item.title}>
+                <div className={styles.flowIcon}><Icon size={20} /></div>
+                <div><h3>{item.title}</h3><p>{item.body}</p></div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
+          <div><h2>Safeguards and remaining controls</h2><p>Implemented safeguards are separated from policies or acceptance gates that are still open.</p></div>
+        </div>
+        <div className={styles.controlList}>
+          <div className={styles.controlRow}>
+            <CheckCircle2 size={18} />
+            <div><strong>Owner isolation and private audio storage</strong><p>Owner-scoped API access, row-level security and signed-URL-only audio access are covered by automated acceptance.</p></div>
+          </div>
+          <div className={styles.controlRow}>
+            <CheckCircle2 size={18} />
+            <div><strong>Approval and audit trail</strong><p>Workflow actions require approval; execution attempts and rollback events are retained in append-only audit history.</p></div>
+          </div>
+          <div className={styles.controlRow}>
+            <CircleAlert size={18} />
+            <div><strong>Retention policy is not yet user-configurable</strong><p>Some retention jobs and a 365-day executive-memory policy exist, but independent audio, transcript and embedding retention controls still need an owner-approved policy and acceptance.</p></div>
+          </div>
+          <div className={styles.controlRow}>
+            <CircleAlert size={18} />
+            <div><strong>Participant consent kit is incomplete</strong><p>Use the approved participant-consent process for recordings; the in-product consent kit and legal review are not yet complete.</p></div>
+          </div>
+          <div className={styles.controlRow}>
+            <CircleAlert size={18} />
+            <div><strong>Account-wide export and deletion are not available</strong><p>Meeting-level deletion exists, but account-wide export-all and delete-all workflows remain unimplemented.</p></div>
+          </div>
+          <div className={styles.controlRow}>
+            <CircleAlert size={18} />
+            <div><strong>External provider execution remains constrained</strong><p>Calendar, email, task and CRM provider OAuth and end-to-end execution are not complete. Do not infer that an integration is active from its presence in the interface.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <footer className={styles.footer}>
+        <Link href="/integrations">Review integrations</Link>
+        <Link href="/">Return to workspace</Link>
+      </footer>
+    </main>
+  );
+}
