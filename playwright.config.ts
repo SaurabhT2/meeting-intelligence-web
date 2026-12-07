@@ -22,7 +22,6 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
       NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000",
       NEXT_PUBLIC_AUDIO_BUCKET: process.env.NEXT_PUBLIC_AUDIO_BUCKET || "meeting-audio",
-      NEXT_PUBLIC_EMAIL_OTP_ENABLED: process.env.NEXT_PUBLIC_EMAIL_OTP_ENABLED || "false",
     },
   },
 });
