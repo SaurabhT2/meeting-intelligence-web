@@ -16,10 +16,16 @@ async function signIn(page: Page, request: APIRequestContext) {
   const responseBody = await response.text();
   expect(response.ok(), "Local Supabase test-user sign-in must succeed: " + responseBody).toBeTruthy();
   const session = JSON.parse(responseBody);
-  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
-  const storageKey = "sb-" + projectRef + "-auth-token";
+  const hostname = new URL(supabaseUrl!).hostname;
+  const projectRefs = [...new Set([
+    hostname.split(".")[0],
+    hostname,
+    hostname === "127.0.0.1" ? "localhost" : hostname,
+  ])];
+  const storageKeys = projectRefs.map((projectRef) => "sb-" + projectRef + "-auth-token");
+  const storageKey = storageKeys[0];
   await page.addInitScript(
-    "window.localStorage.setItem(" + JSON.stringify(storageKey) + ", " + JSON.stringify(JSON.stringify(session)) + ");",
+    "for (const key of " + JSON.stringify(storageKeys) + ") window.localStorage.setItem(key, " + JSON.stringify(JSON.stringify(session)) + ");",
   );
 }
 
