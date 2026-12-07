@@ -151,6 +151,7 @@ export default function Home() {
   const [markBusy, setMarkBusy] = useState(false);
   const [audioPlayerUrl, setAudioPlayerUrl] = useState<string | null>(null);
   const [playbackSeconds, setPlaybackSeconds] = useState(0);
+  const [pendingNoteSeek, setPendingNoteSeek] = useState<number | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement>(null);
   const [clipLabel, setClipLabel] = useState("");
   const [clipStartSeconds, setClipStartSeconds] = useState("0");
@@ -241,6 +242,16 @@ export default function Home() {
   const [newTagName, setNewTagName] = useState("");
   const [organizationBusy, setOrganizationBusy] = useState(false);
   const [meetingDeleteBusy, setMeetingDeleteBusy] = useState(false);
+
+  useEffect(() => {
+    if (pendingNoteSeek === null || !audioPlayerUrl) return;
+    const audio = audioPlayerRef.current;
+    if (!audio) return;
+    audio.currentTime = pendingNoteSeek;
+    setPlaybackSeconds(pendingNoteSeek);
+    setPendingNoteSeek(null);
+    void audio.play().catch(() => setClipStatus("Press Play on the audio player to continue."));
+  }, [audioPlayerUrl, pendingNoteSeek]);
 
   useEffect(() => {
     const accessToken = session?.access_token;
@@ -1772,6 +1783,7 @@ export default function Home() {
       setAudioPlayerUrl(result.url);
       setNotesStatus(`Audio ready. The private link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
     } catch (e) {
+      setPendingNoteSeek(null);
       setError(e instanceof Error ? e.message : "Original audio is not available for download.");
     } finally {
       setBusy(false);
@@ -1814,14 +1826,27 @@ export default function Home() {
 
   const jumpToBookmark = (seconds: number) => {
     const audio = audioPlayerRef.current;
-    if (!audio || !audioPlayerUrl) {
-      setClipStatus("Prepare the original audio first, then use the bookmark to jump to its timestamp.");
+    if (!audioPlayerUrl || !audio) {
+      setPendingNoteSeek(seconds);
+      if (!audioPlayerUrl) void downloadMeetingAudio();
       return;
     }
     audio.currentTime = seconds;
     setPlaybackSeconds(seconds);
     void audio.play().catch(() => setClipStatus("Press Play on the audio player to continue."));
   };
+
+  const timestampedNoteText = (item: { text: string; start_seconds?: number | null }) =>
+    item.start_seconds == null
+      ? item.text
+      : <button
+          type="button"
+          className="timestamp-note-link"
+          aria-label={`Play note at ${item.start_seconds.toFixed(1)} seconds: ${item.text}`}
+          onClick={() => jumpToBookmark(item.start_seconds!)}
+        >
+          {item.text} <span>{item.start_seconds.toFixed(1)}s</span>
+        </button>;
 
   const saveHumanNote = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -2456,10 +2481,10 @@ export default function Home() {
         {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>{notesTemplates.find((item) => item.id === selectedNotesTemplateId)?.name || "AI-generated meeting intelligence"}</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
           {notes.sections && notes.sections.length > 0 ? (
             <div className="notes-columns">
-              {notes.sections.map((section) => <div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item, index) => <li key={index}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}
+              {notes.sections.map((section) => <div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item, index) => <li key={index}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}
             </div>
           ) : (
-            <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{item.text}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{item.text}</li>)}</ul></div></div>
+            <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{timestampedNoteText(item)}{item.rationale ? ` — ${item.rationale}` : ""}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div></div>
           )}
           <div className="action-row">
             <button className="secondary compact" onClick={() => buildFollowUpDraft("Professional")}>Draft follow-up email or message</button>
