@@ -94,6 +94,7 @@ export default function EventsPanel({ request, enabled, meetingId, busy, setBusy
   const removeEvent = () => run(async () => {
     if (!selected || !window.confirm("Delete the event \"" + selected.name + "\"? Its meetings, transcripts and recordings are kept.")) return;
     await request("/api/v1/locations/events/" + encodeURIComponent(selected.id), { method: "DELETE" });
+    setEvents((current) => current.filter((item) => item.id !== selected.id));
     setSelectedId(""); setBriefing(null);
     await refresh();
     setStatus("Event deleted. Meetings were not affected.");
