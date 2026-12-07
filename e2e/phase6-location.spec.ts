@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -15,14 +16,18 @@ async function signIn(page: Page, request: APIRequestContext) {
   });
   expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
   const session = await response.json();
-  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
-  const storageKey = "sb-" + projectRef + "-auth-token";
-  await page.addInitScript(
+  const authClient = createClient(supabaseUrl!, anonKey!);
+  const storageKey = (authClient.auth as unknown as { storageKey: string }).storageKey;
+  // Establish the app origin before writing storage, then reload so the browser's
+  // Supabase singleton reads the exact session format and key used by the SDK.
+  await page.goto("/");
+  await page.evaluate(
     ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
     { key: storageKey, value: session },
   );
+  await page.reload();
   await page.goto("/locations");
-  await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
+  await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
   test.describe.configure({ mode: "serial" });
