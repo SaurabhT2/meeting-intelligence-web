@@ -195,7 +195,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await expect(page.getByText(/Meeting attached to Pune Product Summit/)).toBeVisible();
     await page.getByRole("button", { name: "Show briefing" }).click();
     await expect(page.getByText(/Venues: Convention Centre, Hall A/)).toBeVisible();
-    await expect(page.getByText(/0?9:00(?:\\s?AM)?\\s*[·-]\\s*Customer review/)).toBeVisible();
+    await expect(page.getByText(/0?9:00(?:\s?AM)?\s*[·-]\s*Customer review/)).toBeVisible();
     await expect(page.getByText(/only meetings you attached/i)).toBeVisible();
 
     await page.getByRole("button", { name: "Remove loaded meeting" }).click();
