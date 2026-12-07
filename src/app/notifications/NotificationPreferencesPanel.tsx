@@ -23,7 +23,6 @@ export default function NotificationPreferencesPanel({ accessToken }: { accessTo
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     getNotificationPreferences(accessToken)
       .then((value) => {
         if (!active) return;
