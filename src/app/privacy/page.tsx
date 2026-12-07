@@ -40,10 +40,7 @@ export default function PrivacyPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!supabase) {
-      setAuthReady(true);
-      return;
-    }
+    if (!supabase) return;
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (active) {
@@ -89,6 +86,10 @@ export default function PrivacyPage() {
       active = false;
     };
   }, [token, load]);
+
+  if (!supabase) {
+    return <main className={styles.page}><p>Supabase authentication is not configured in this Web environment.</p></main>;
+  }
 
   if (!authReady) {
     return <main className={styles.page}><p>Loading privacy centre…</p></main>;
