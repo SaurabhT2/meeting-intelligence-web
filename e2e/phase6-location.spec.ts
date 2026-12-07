@@ -37,7 +37,8 @@ async function signIn(page: Page, request: APIRequestContext) {
   await page.goto("/locations");
   await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
 }
-test.describe("Phase 6 location intelligence browser acceptance", () => {\n  test.describe.configure({ mode: "serial" });
+test.describe("Phase 6 location intelligence browser acceptance", () => {
+  test.describe.configure({ mode: "serial" });
   test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
     await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
