@@ -28,6 +28,11 @@ async function signIn(page: Page) {
   });
   console.log("Phase 6 persisted browser session:", persistedSession);
   expect(persistedSession?.hasSession, "Location page must hydrate the same browser session").toBe(true);
+  page.on("pageerror", (error) => console.log("Phase 6 page error:", error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.log("Phase 6 browser console error:", message.text());
+  });
+  console.log("Phase 6 location page:", (await page.locator("body").innerText()).slice(0, 1000));
   await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
