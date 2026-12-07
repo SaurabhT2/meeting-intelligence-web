@@ -1936,6 +1936,7 @@ export default function Home() {
         <a className="nav-item" href="/memory"><BrainCircuit size={17} /> Executive memory</a>
         <a className="nav-item" href="/delivery"><Clock3 size={17} /> Promise to delivery</a>
         <Link className="nav-item" href="/locations"><MapPin size={17} /> Location intelligence</Link>
+        <Link className="nav-item" href="/privacy"><ShieldCheck size={17} /> Privacy centre</Link>
         <div className="sidebar-bottom"><div className="secure-label"><ShieldCheck size={15} /> Private workspace</div><div className="user-row"><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div><div className="user-meta"><strong>{session.user.email}</strong><span>Personal account</span></div><button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={16} /></button></div></div>
       </aside>
       <section className="main-panel" id="top">
