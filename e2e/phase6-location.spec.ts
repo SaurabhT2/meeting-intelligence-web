@@ -1,45 +1,28 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
 
-async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
+async function signIn(page: Page) {
+  if (!email || !password) {
     test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
-  const response = await request.post(supabaseUrl + "/auth/v1/token?grant_type=password", {
-    headers: { apikey: anonKey! },
-    data: { email: email!, password: password! },
-  });
-  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
-  const session = await response.json();
-  // The raw GoTrue token endpoint may omit the derived expires_at field that
-  // supabase-js adds when it normalizes a password sign-in response.
-  if (typeof session.expires_at !== "number") {
-    session.expires_at = Math.floor(Date.now() / 1000) + Number(session.expires_in ?? 3600);
-  }
-  // Match Supabase JS's default browser storage key for local Supabase.
-  // The internal GoTrueClient storageKey property is not a stable public API.
-  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
-  const storageKey = "sb-" + projectRef + "-auth-token";
-  // Install the session before any application bundle initializes Supabase.
-  // This also makes every navigation in the test context start authenticated.
-  await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
-    { key: storageKey, value: session },
-  );
+  await page.goto("/");
+  const authError = await page.evaluate(async (credentials) => {
+    const signIn = (window as Window & {
+      __phase6E2ESignIn?: (email: string, password: string) => Promise<string | null>;
+    }).__phase6E2ESignIn;
+    if (!signIn) return "The test-only Supabase sign-in hook was not initialized.";
+    return await signIn(credentials.email, credentials.password);
+  }, { email: email!, password: password! });
+  expect(authError, "Supabase SDK sign-in must succeed").toBeNull();
   await page.goto("/locations");
-  await expect.poll(() => page.evaluate((key) => window.localStorage.getItem(key), storageKey)).not.toBeNull();
-  console.log("Phase 6 auth storage keys:", await page.evaluate(() => Object.keys(window.localStorage)));
-  console.log("Phase 6 auth page:", (await page.locator("body").innerText()).slice(0, 1200));
   await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
   test.describe.configure({ mode: "serial" });
-  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
-    await signIn(page, request);
+  test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page }) => {
+    await signIn(page);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const snapshotId = "22222222-2222-4222-8222-222222222222";
     const venueId = "33333333-3333-4333-8333-333333333333";
