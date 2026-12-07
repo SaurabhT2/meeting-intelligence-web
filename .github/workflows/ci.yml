@@ -104,9 +104,13 @@ jobs:
           eval "$(supabase status -o env)"
           email='acceptance-owner@example.test'
           password='Phase6-E2E-Only-2026!'
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "update auth.users set encrypted_password = extensions.crypt('$password', extensions.gen_salt('bf')), email_confirmed_at = coalesce(email_confirmed_at, now()), is_sso_user = false, is_anonymous = false where email = '$email';"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at) select gen_random_uuid(), id, id::text, 'email', jsonb_build_object('sub', id::text, 'email', email, 'email_verified', true), now(), now(), now() from auth.users where email = '$email' on conflict (provider_id, provider) do update set identity_data = excluded.identity_data, updated_at = now();"
-          test "$(psql "$DB_URL" -Atc "select count(*) from auth.users u join auth.identities i on i.user_id = u.id and i.provider = 'email' where u.email = '$email' and u.encrypted_password <> '';" )" = "1"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "delete from auth.users where email = '$email';"
+          curl --fail --silent --show-error -X POST "$API_URL/auth/v1/admin/users" \
+            -H "apikey: $SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"$email\",\"password\":\"$password\",\"email_confirm\":true,\"user_metadata\":{\"automation_fixture\":true}}"
+          test "$(psql "$DB_URL" -Atc "select count(*) from auth.users u join auth.identities i on i.user_id = u.id and i.provider = 'email' where u.email = '$email' and u.encrypted_password <> '' and u.email_confirmed_at is not null;" )" = "1"
           {
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
