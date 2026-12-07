@@ -27,6 +27,8 @@ async function signIn(page: Page, request: APIRequestContext) {
   );
   await page.goto("/locations");
   await expect.poll(() => page.evaluate((key) => window.localStorage.getItem(key), storageKey)).not.toBeNull();
+  console.log("Phase 6 auth storage keys:", await page.evaluate(() => Object.keys(window.localStorage)));
+  console.log("Phase 6 auth page:", (await page.locator("body").innerText()).slice(0, 1200));
   await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
