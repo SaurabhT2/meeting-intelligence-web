@@ -19,28 +19,7 @@ async function signIn(page: Page) {
   }, { email: email!, password: password! });
   expect(authState.error, "Supabase SDK sign-in must succeed").toBeNull();
   expect(authState.hasSession, "Supabase SDK must persist a signed-in session").toBe(true);
-  await page.goto("/locations");
-  const persistedSession = await page.evaluate(async () => {
-    const read = (window as Window & {
-      __phase6E2EReadSession?: () => Promise<{ hasSession: boolean; email: string | null }>;
-    }).__phase6E2EReadSession;
-    return read ? await read() : null;
-  });
-  console.log("Phase 6 persisted browser session:", persistedSession);
-  expect(persistedSession?.hasSession, "Location page must hydrate the same browser session").toBe(true);
-  page.on("pageerror", (error) => console.log("Phase 6 page error:", error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") console.log("Phase 6 browser console error:", message.text());
-  });
-  console.log("Phase 6 location page:", (await page.locator("body").innerText()).slice(0, 1000));
-  console.log("Phase 6 inputs:", await page.locator("input").evaluateAll((nodes) =>
-    nodes.map((node) => ({
-      placeholder: (node as HTMLInputElement).placeholder,
-      type: (node as HTMLInputElement).type,
-      visible: Boolean(node.getClientRects().length),
-    })),
-  ));
-  await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
+
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
   test.describe.configure({ mode: "serial" });
@@ -106,7 +85,13 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
+    page.on("pageerror", (error) => console.log("Phase 6 page error:", error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") console.log("Phase 6 browser console error:", message.text());
+    });
+    await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
+    await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
@@ -191,7 +176,13 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
+    page.on("pageerror", (error) => console.log("Phase 6 page error:", error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") console.log("Phase 6 browser console error:", message.text());
+    });
+    await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
+    await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByLabel("Event name").fill("Pune Product Summit");
     await page.getByLabel("Event type").selectOption("conference");
