@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -16,17 +17,16 @@ async function signIn(page: Page, request: APIRequestContext) {
   const responseBody = await response.text();
   expect(response.ok(), "Local Supabase test-user sign-in must succeed: " + responseBody).toBeTruthy();
   const session = JSON.parse(responseBody);
-  session.expires_at = Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
-  const hostname = new URL(supabaseUrl!).hostname;
-  const projectRefs = [...new Set([
-    hostname.split(".")[0],
-    hostname,
-    hostname === "127.0.0.1" ? "localhost" : hostname,
-  ])];
-  const storageKeys = projectRefs.map((projectRef) => "sb-" + projectRef + "-auth-token");
-  const storageKey = storageKeys[0];
+  const authClient = createClient(supabaseUrl!, anonKey!);
+  const { data: normalized, error } = await authClient.auth.setSession({
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+  });
+  expect(error, "Supabase client must normalize the local test session").toBeNull();
+  const browserSession = normalized.session ?? session;
+  const storageKey = (authClient.auth as unknown as { storageKey: string }).storageKey;
   await page.addInitScript(
-    "for (const key of " + JSON.stringify(storageKeys) + ") window.localStorage.setItem(key, " + JSON.stringify(JSON.stringify(session)) + ");",
+    "window.localStorage.setItem(" + JSON.stringify(storageKey) + ", " + JSON.stringify(JSON.stringify(browserSession)) + ");",
   );
 }
 
