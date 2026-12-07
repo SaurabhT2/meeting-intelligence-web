@@ -153,6 +153,16 @@ export default function Home() {
   const [playbackSeconds, setPlaybackSeconds] = useState(0);
   const [pendingNoteSeek, setPendingNoteSeek] = useState<number | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    if (pendingNoteSeek === null || !audioPlayerUrl) return;
+    const audio = audioPlayerRef.current;
+    if (!audio) return;
+    audio.currentTime = pendingNoteSeek;
+    setPlaybackSeconds(pendingNoteSeek);
+    setPendingNoteSeek(null);
+    void audio.play().catch(() => setClipStatus("Press Play on the audio player to continue."));
+  }, [audioPlayerUrl, pendingNoteSeek]);
   const [clipLabel, setClipLabel] = useState("");
   const [clipStartSeconds, setClipStartSeconds] = useState("0");
   const [clipEndSeconds, setClipEndSeconds] = useState("30");
@@ -242,16 +252,6 @@ export default function Home() {
   const [newTagName, setNewTagName] = useState("");
   const [organizationBusy, setOrganizationBusy] = useState(false);
   const [meetingDeleteBusy, setMeetingDeleteBusy] = useState(false);
-
-  useEffect(() => {
-    if (pendingNoteSeek === null || !audioPlayerUrl) return;
-    const audio = audioPlayerRef.current;
-    if (!audio) return;
-    audio.currentTime = pendingNoteSeek;
-    setPlaybackSeconds(pendingNoteSeek);
-    setPendingNoteSeek(null);
-    void audio.play().catch(() => setClipStatus("Press Play on the audio player to continue."));
-  }, [audioPlayerUrl, pendingNoteSeek]);
 
   useEffect(() => {
     const accessToken = session?.access_token;
@@ -1044,32 +1044,9 @@ export default function Home() {
     if (!bucket) { setError("Set NEXT_PUBLIC_AUDIO_BUCKET to the private audio bucket configured in the backend."); return; }
     setBusy(true); setError(""); setJob(null); setMeeting(null); setNotes(null);
     try {
-      const requestFingerprint = JSON.stringify({
-        name: file.name,
-        size: file.size,
-        lastModified: file.lastModified,
-        type: contentType,
-        language,
-        model: selectedAsrModel,
-        initialPrompt: customVocabulary.trim(),
-      });
-      const pendingUploadStorageKey = "meeting-intelligence:pending-upload-idempotency";
-      let pendingUpload: { fingerprint?: string; key?: string } | null = null;
-      try {
-        pendingUpload = JSON.parse(sessionStorage.getItem(pendingUploadStorageKey) || "null");
-      } catch {
-        pendingUpload = null;
-      }
-      const idempotencyKey = pendingUpload?.fingerprint === requestFingerprint && pendingUpload.key
-        ? pendingUpload.key
-        : crypto.randomUUID();
-      sessionStorage.setItem(
-        pendingUploadStorageKey,
-        JSON.stringify({ fingerprint: requestFingerprint, key: idempotencyKey }),
-      );
-      const upload = await apiRequest<{ job: TranscriptionJob; upload_token: string; object_path: string; audio_object_exists?: boolean }>(
+      const upload = await apiRequest<{ job: TranscriptionJob; upload_token: string; object_path: string }>(
         "/api/v1/transcriptions/upload", token,
-        { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body: JSON.stringify({
+        { method: "POST", body: JSON.stringify({
           filename: file.name,
           content_type: contentType,
           source: "web_upload",
@@ -1090,31 +1067,28 @@ export default function Home() {
         }
       }
       setJob(upload.job);
-      if (!upload.audio_object_exists) {
-        try {
-          const { error: storageError } = await supabase.storage.from(bucket)
-            .uploadToSignedUrl(upload.object_path, upload.upload_token, file, {
-              contentType,
-              cacheControl: "3600",
-            });
-          if (storageError) throw storageError;
-        } catch (e) {
-          if (e instanceof TypeError && /fetch/i.test(e.message)) {
-            throw new Error(
-              `Browser could not complete the transfer to Supabase Storage. Job ${upload.job.job_id} remains upload_pending. Check the browser network/CORS connection and retry.`,
-            );
-          }
+      try {
+        const { error: storageError } = await supabase.storage.from(bucket)
+          .uploadToSignedUrl(upload.object_path, upload.upload_token, file, {
+            contentType,
+            cacheControl: "3600",
+          });
+        if (storageError) throw storageError;
+      } catch (e) {
+        if (e instanceof TypeError && /fetch/i.test(e.message)) {
           throw new Error(
-            `Supabase Storage upload failed: ${e instanceof Error ? e.message : "Unknown storage error"}`,
+            `Browser could not complete the transfer to Supabase Storage. Job ${upload.job.job_id} remains upload_pending. Check the browser network/CORS connection and retry.`,
           );
         }
+        throw new Error(
+          `Supabase Storage upload failed: ${e instanceof Error ? e.message : "Unknown storage error"}`,
+        );
       }
       const completed = await apiRequest<TranscriptionJob>(
         `/api/v1/transcriptions/${encodeURIComponent(upload.job.job_id)}/complete-upload`, token,
         { method: "POST" },
       );
       setJob(completed);
-      sessionStorage.removeItem(pendingUploadStorageKey);
       await loadRecordings();
     } catch (e) { setError(e instanceof Error ? e.message : "Audio upload failed."); void loadRecordings(); }
     finally { setBusy(false); }
@@ -1783,7 +1757,6 @@ export default function Home() {
       setAudioPlayerUrl(result.url);
       setNotesStatus(`Audio ready. The private link expires in ${Math.round(result.expires_in_seconds / 60)} minutes.`);
     } catch (e) {
-      setPendingNoteSeek(null);
       setError(e instanceof Error ? e.message : "Original audio is not available for download.");
     } finally {
       setBusy(false);
@@ -2484,7 +2457,7 @@ export default function Home() {
               {notes.sections.map((section) => <div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item, index) => <li key={index}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}
             </div>
           ) : (
-            <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{timestampedNoteText(item)}{item.rationale ? ` — ${item.rationale}` : ""}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div></div>
+            <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div></div>
           )}
           <div className="action-row">
             <button className="secondary compact" onClick={() => buildFollowUpDraft("Professional")}>Draft follow-up email or message</button>
