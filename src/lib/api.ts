@@ -383,3 +383,44 @@ export type FeatureFlags = {
 export async function getFeatureFlags(accessToken: string): Promise<FeatureFlags> {
   return apiRequest<FeatureFlags>("/api/v1/features", accessToken);
 }
+
+
+export type NotificationPreferences = {
+  owner_id: string;
+  timezone: string;
+  reminders_enabled: boolean;
+  push_enabled: boolean;
+  reminder_lead_days: number[];
+  updated_at?: string;
+};
+
+export type NotificationPreferencesUpdate = Pick<
+  NotificationPreferences,
+  "timezone" | "reminders_enabled" | "push_enabled" | "reminder_lead_days"
+>;
+
+export async function getNotificationPreferences(accessToken: string): Promise<NotificationPreferences> {
+  return apiRequest<NotificationPreferences>("/api/v1/notifications/preferences", accessToken);
+}
+
+export async function saveNotificationPreferences(
+  accessToken: string,
+  preferences: NotificationPreferencesUpdate,
+): Promise<NotificationPreferences> {
+  return apiRequest<NotificationPreferences>("/api/v1/notifications/preferences", accessToken, {
+    method: "PUT",
+    body: JSON.stringify(preferences),
+  });
+}
+
+export async function updateNotificationStatus(
+  accessToken: string,
+  notificationId: string,
+  status: "read" | "dismissed",
+): Promise<WorkspaceNotification> {
+  return apiRequest<WorkspaceNotification>(
+    `/api/v1/notifications/${encodeURIComponent(notificationId)}`,
+    accessToken,
+    { method: "PATCH", body: JSON.stringify({ status }) },
+  );
+}
