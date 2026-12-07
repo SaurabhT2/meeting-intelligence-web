@@ -1,48 +1,44 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
+const mailpitUrl = (process.env.MAILPIT_URL || "http://127.0.0.1:54324").replace(/\\/$/, "");
 
 async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
+  if (!email || !password) {
     test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
-  const response = await request.post(
-    supabaseUrl + "/auth/v1/token?grant_type=password",
-    { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
-  );
-  const responseBody = await response.text();
-  expect(response.ok(), "Local Supabase test-user sign-in must succeed: " + responseBody).toBeTruthy();
-  const session = JSON.parse(responseBody);
-  const authClient = createClient(supabaseUrl!, anonKey!);
-  const { data: normalized, error } = await authClient.auth.setSession({
-    access_token: session.access_token,
-    refresh_token: session.refresh_token,
-  });
-  expect(error, "Supabase client must normalize the local test session").toBeNull();
-  const browserSession = normalized.session ?? session;
-  const storageKey = (authClient.auth as unknown as { storageKey: string }).storageKey;
-  // Let the app register its auth listener, then seed the local-only session and
-  // dispatch the same storage event Supabase uses to synchronize tabs.
-  await page.goto("/locations");
-  await expect(page.getByRole("heading", { name: "Contextual location intelligence" })).toBeVisible();
-  await page.evaluate(
-    ({ key, value }) => {
-      const serialized = JSON.stringify(value);
-      window.localStorage.setItem(key, serialized);
-      window.dispatchEvent(new StorageEvent("storage", {
-        key, newValue: serialized, storageArea: window.localStorage, url: window.location.href,
-      }));
-    },
-    { key: storageKey, value: browserSession },
-  );
-  await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
-}
 
-test.describe("Phase 6 location intelligence browser acceptance", () => {
+  // Exercise the actual email-OTP sign-in flow against local Supabase. Mailpit is
+  // isolated to this workflow; no production account or email provider is used.
+  await page.goto("/");
+  await page.getByLabel("Email address").fill(email!);
+  await page.getByRole("button", { name: "Email me a verification code" }).click();
+  await expect(page.getByLabel("Six-digit email code")).toBeVisible();
+
+  let code = "";
+  await expect.poll(async () => {
+    const inboxResponse = await request.get(mailpitUrl + "/api/v1/messages");
+    if (!inboxResponse.ok()) return "";
+    const inbox = await inboxResponse.json() as { messages?: Array<{ ID?: string; To?: unknown }> };
+    const message = inbox.messages?.[0];
+    if (!message?.ID) return "";
+    const detailResponse = await request.get(mailpitUrl + "/api/v1/message/" + encodeURIComponent(message.ID));
+    if (!detailResponse.ok()) return "";
+    const detail = await detailResponse.json() as Record<string, unknown>;
+    const body = [detail.Text, detail.HTML, detail.Snippet].filter((value): value is string => typeof value === "string").join("\\n");
+    code = body.match(/\\b\\d{6}\\b/)?.[0] || "";
+    return code;
+  }, { timeout: 20_000 }).toMatch(/^\\d{6}$/);
+
+  await page.getByLabel("Six-digit email code").fill(code);
+  await page.getByRole("button", { name: "Verify and sign in" }).click();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await page.goto("/locations");
+  await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
+}
+test.describe("Phase 6 location intelligence browser acceptance", () => {\n  test.describe.configure({ mode: "serial" });
   test("saved venues require explicit application and the in-record map discloses external handoff", async ({ page, request }) => {
     await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
