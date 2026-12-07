@@ -153,6 +153,7 @@ export default function Home() {
   const [playbackSeconds, setPlaybackSeconds] = useState(0);
   const [pendingNoteSeek, setPendingNoteSeek] = useState<number | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement>(null);
+  const [clipStatus, setClipStatus] = useState("");
 
   useEffect(() => {
     if (pendingNoteSeek === null || !audioPlayerUrl) return;
@@ -167,7 +168,6 @@ export default function Home() {
   const [clipStartSeconds, setClipStartSeconds] = useState("0");
   const [clipEndSeconds, setClipEndSeconds] = useState("30");
   const [clipBusy, setClipBusy] = useState(false);
-  const [clipStatus, setClipStatus] = useState("");
   const [notes, setNotes] = useState<MeetingNotes | null>(null);
   const [notesTemplates, setNotesTemplates] = useState<NotesTemplate[]>([]);
   const [selectedNotesTemplateId, setSelectedNotesTemplateId] = useState("00000000-0000-0000-0000-000000000001");
