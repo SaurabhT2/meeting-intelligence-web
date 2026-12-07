@@ -14,7 +14,11 @@ async function signIn(page: Page, request: APIRequestContext) {
   await page.goto("/");
   await page.getByLabel("Email address").fill(email!);
   await page.getByRole("button", { name: "Email me a verification code" }).click();
-  await expect(page.getByLabel("Six-digit email code")).toBeVisible();
+  await expect.poll(async () => {
+    if (await page.getByLabel("Six-digit email code").count()) return "otp";
+    const authError = await page.locator(".error-text").textContent();
+    return authError?.trim() ? `error: ${authError.trim()}` : "pending";
+  }, { timeout: 15_000 }).toBe("otp");
 
   let code = "";
   await expect.poll(async () => {
