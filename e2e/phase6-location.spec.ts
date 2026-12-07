@@ -8,15 +8,26 @@ async function signIn(page: Page) {
     test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
   await page.goto("/");
-  const authError = await page.evaluate(async (credentials) => {
+  const authState = await page.evaluate(async (credentials) => {
     const signIn = (window as Window & {
-      __phase6E2ESignIn?: (email: string, password: string) => Promise<string | null>;
+      __phase6E2ESignIn?: (email: string, password: string) => Promise<{
+        error: string | null; hasSession: boolean; email: string | null;
+      }>;
     }).__phase6E2ESignIn;
-    if (!signIn) return "The test-only Supabase sign-in hook was not initialized.";
+    if (!signIn) throw new Error("The test-only Supabase sign-in hook was not initialized.");
     return await signIn(credentials.email, credentials.password);
   }, { email: email!, password: password! });
-  expect(authError, "Supabase SDK sign-in must succeed").toBeNull();
+  expect(authState.error, "Supabase SDK sign-in must succeed").toBeNull();
+  expect(authState.hasSession, "Supabase SDK must persist a signed-in session").toBe(true);
   await page.goto("/locations");
+  const persistedSession = await page.evaluate(async () => {
+    const read = (window as Window & {
+      __phase6E2EReadSession?: () => Promise<{ hasSession: boolean; email: string | null }>;
+    }).__phase6E2EReadSession;
+    return read ? await read() : null;
+  });
+  console.log("Phase 6 persisted browser session:", persistedSession);
+  expect(persistedSession?.hasSession, "Location page must hydrate the same browser session").toBe(true);
   await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
