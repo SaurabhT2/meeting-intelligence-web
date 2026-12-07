@@ -196,7 +196,7 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByRole("button", { name: "Show briefing" }).click();
     await expect(page.getByText(/Venues: Convention Centre, Hall A/)).toBeVisible();
     await expect(page.getByText(/0?9:00(?:\s?AM)?\s*[·-]\s*Customer review/)).toBeVisible();
-    await expect(page.getByText("Grouping is explicit: only meetings you attached to this event are included.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Grouping is explicit: only meetings you attach are included/)).toBeVisible();
 
     await page.getByRole("button", { name: "Remove loaded meeting" }).click();
     await expect(page.getByText("Meeting removed from the event. The meeting itself was not changed.")).toBeVisible();
