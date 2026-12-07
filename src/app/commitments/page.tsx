@@ -95,10 +95,7 @@ export default function CommitmentsPage() {
   }, [token, load]);
 
   const loadSuggestions = useCallback(async () => {
-    if (!token || !suggestionTarget) {
-      setCarrySuggestions([]);
-      return;
-    }
+    if (!token || !suggestionTarget) return;
     setSuggestionsLoading(true);
     try {
       const rows = await apiRequest<Commitment[]>(
@@ -115,8 +112,13 @@ export default function CommitmentsPage() {
   }, [token, suggestionTarget]);
 
   useEffect(() => {
-    void loadSuggestions();
-  }, [loadSuggestions]);
+    if (!token || !suggestionTarget) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void loadSuggestions();
+    });
+    return () => { active = false; };
+  }, [token, suggestionTarget, loadSuggestions]);
 
   const visible = useMemo(() => items.filter((item) => {
     if (filter === "suggested") return item.review_state === "suggested";
@@ -204,7 +206,7 @@ export default function CommitmentsPage() {
         </div>
       </div>
       <label htmlFor="carry-forward-target">Prepare commitments for</label>
-      <select id="carry-forward-target" value={suggestionTarget} onChange={(e) => setSuggestionTarget(e.target.value)}>
+      <select id="carry-forward-target" value={suggestionTarget} onChange={(e) => { setCarrySuggestions([]); setSuggestionsLoading(false); setSuggestionTarget(e.target.value); }}>
         <option value="">Choose a meeting</option>
         {meetings.map((meeting) => <option key={meeting.id} value={meeting.id}>{meeting.title || "Untitled meeting"} · {new Date(meeting.created_at).toLocaleDateString()}</option>)}
       </select>
