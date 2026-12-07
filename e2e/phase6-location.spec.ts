@@ -1,11 +1,11 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const email = process.env.E2E_EMAIL;
-const password = process.env.E2E_PASSWORD;
-const mailpitUrl = (process.env.MAILPIT_URL || "http://127.0.0.1:54324").replace(/\/$/, "");
+const inbucketUrl = (process.env.INBUCKET_URL || "http://127.0.0.1:54324").replace(/\/$/, "");
+const mailbox = email?.split("@")[0] || "";
 
 async function signIn(page: Page, request: APIRequestContext) {
-  if (!email || !password) {
+  if (!email) {
     test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
 
@@ -18,15 +18,15 @@ async function signIn(page: Page, request: APIRequestContext) {
 
   let code = "";
   await expect.poll(async () => {
-    const inboxResponse = await request.get(mailpitUrl + "/api/v1/messages");
+    const inboxResponse = await request.get(inbucketUrl + "/api/v1/mailbox/" + encodeURIComponent(mailbox));
     if (!inboxResponse.ok()) return "";
-    const inbox = await inboxResponse.json() as { messages?: Array<{ ID?: string; To?: unknown }> };
-    const message = inbox.messages?.[0];
-    if (!message?.ID) return "";
-    const detailResponse = await request.get(mailpitUrl + "/api/v1/message/" + encodeURIComponent(message.ID));
+    const inbox = await inboxResponse.json() as Array<{ id?: string }>;
+    const message = inbox[0];
+    if (!message?.id) return "";
+    const detailResponse = await request.get(inbucketUrl + "/api/v1/mailbox/" + encodeURIComponent(mailbox) + "/" + encodeURIComponent(message.id));
     if (!detailResponse.ok()) return "";
-    const detail = await detailResponse.json() as Record<string, unknown>;
-    const body = [detail.Text, detail.HTML, detail.Snippet].filter((value): value is string => typeof value === "string").join("\n");
+    const detail = await detailResponse.json() as { body?: { text?: string; html?: string } };
+    const body = [detail.body?.text, detail.body?.html].filter((value): value is string => typeof value === "string").join("\n");
     code = body.match(/\b\d{6}\b/)?.[0] || "";
     return code;
   }, { timeout: 20_000 }).toMatch(/^\d{6}$/);
