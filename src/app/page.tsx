@@ -32,6 +32,7 @@ import {
   type WorkspaceNotification,
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -1548,19 +1549,22 @@ export default function Home() {
     }
   };
 
-  const markNotificationRead = async (notificationId: string) => {
+  const updateNotificationStatus = async (notificationId: string, status: "read" | "dismissed") => {
     if (!token) return;
     try {
       await apiRequest(
         `/api/v1/notifications/${encodeURIComponent(notificationId)}`,
         token,
-        { method: "PATCH", body: JSON.stringify({ status: "read" }) },
+        { method: "PATCH", body: JSON.stringify({ status }) },
       );
       setNotifications((current) => current.filter((item) => item.id !== notificationId));
     } catch (e) {
       setActionsError(e instanceof Error ? e.message : "Unable to update notification.");
     }
   };
+
+  const markNotificationRead = (notificationId: string) => updateNotificationStatus(notificationId, "read");
+  const dismissNotification = (notificationId: string) => updateNotificationStatus(notificationId, "dismissed");
 
   const updateAutoGenerateNotes = async (enabled: boolean) => {
     if (!token) return;
@@ -2243,6 +2247,7 @@ export default function Home() {
             </div>
           )}
           {notifications.length > 0 && (
+            <>
             <div className="recording-list">
               {notifications.map((notification) => (
                 <article className="saved-answer-row" key={notification.id}>
@@ -2253,11 +2258,14 @@ export default function Home() {
                   </div>
                   <div className="recording-actions">
                     <button className="secondary compact" onClick={() => void markNotificationRead(notification.id)}>Mark read</button>
+                    <button className="secondary compact" onClick={() => void dismissNotification(notification.id)}>Dismiss</button>
                   </div>
                 </article>
               ))}
             </div>
+            </>
           )}
+          {token && <NotificationPreferencesPanel accessToken={token} />}
           <form className="action-row" onSubmit={createAction}>
             <div className="field">
               <label htmlFor="action-source">Source meeting</label>
