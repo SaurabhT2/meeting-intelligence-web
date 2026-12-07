@@ -25,13 +25,21 @@ async function signIn(page: Page, request: APIRequestContext) {
   expect(error, "Supabase client must normalize the local test session").toBeNull();
   const browserSession = normalized.session ?? session;
   const storageKey = (authClient.auth as unknown as { storageKey: string }).storageKey;
-  // Install the session before the application bundle initializes Supabase.
-  // Writing localStorage after the app has mounted can leave its singleton auth
-  // client holding the initial null session even though the token is present.
-  await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
+  // Let the app register its auth listener, then seed the local-only session and
+  // dispatch the same storage event Supabase uses to synchronize tabs.
+  await page.goto("/locations");
+  await expect(page.getByRole("heading", { name: "Contextual location intelligence" })).toBeVisible();
+  await page.evaluate(
+    ({ key, value }) => {
+      const serialized = JSON.stringify(value);
+      window.localStorage.setItem(key, serialized);
+      window.dispatchEvent(new StorageEvent("storage", {
+        key, newValue: serialized, storageArea: window.localStorage, url: window.location.href,
+      }));
+    },
     { key: storageKey, value: browserSession },
   );
+  await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
 
 test.describe("Phase 6 location intelligence browser acceptance", () => {
@@ -97,7 +105,6 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
-    await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
     await expect.poll(() => page.evaluate(
       (key) => localStorage.getItem(key),
