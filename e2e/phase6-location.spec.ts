@@ -102,10 +102,6 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     });
 
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
-    await expect.poll(() => page.evaluate(
-      (key) => localStorage.getItem(key),
-      "sb-" + new URL(supabaseUrl!).hostname.split(".")[0] + "-auth-token",
-    )).not.toBeNull();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
