@@ -113,6 +113,13 @@ export default function IntegrationsPage() {
     }
   };
 
+  useEffect(() => {
+    if (!token) return;
+    const refreshOnReturn = () => { void load(); };
+    window.addEventListener("focus", refreshOnReturn);
+    return () => window.removeEventListener("focus", refreshOnReturn);
+  }, [token, load]);
+
   const savePreferences = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token) return;
@@ -294,7 +301,7 @@ export default function IntegrationsPage() {
             <Link2 size={15} /> {data?.connections.some((connection) => ["gmail", "google_calendar"].includes(connection.provider) && connection.status === "connected") ? "Reconnect Google" : "Connect Google"}
           </button>
         </div>
-        <p className="muted">Requested permissions: send email and create calendar events only. Meeting Intelligence never reads your inbox or lists your calendar. Every external action still requires explicit approval.</p>
+        <p className="muted">Requested permissions: send email and create calendar events only. Meeting Intelligence never reads your inbox or lists your calendar. Every external action still requires explicit approval. After Google consent, return to this tab; connection status refreshes automatically.</p>
         {data?.connections.some((connection) => ["gmail", "google_calendar"].includes(connection.provider) && connection.status === "connected") && (
           <div className="notice"><ShieldCheck size={16} /> Google Workspace connection active. Account: {String(data.connections.find((connection) => connection.provider === "gmail" && connection.status === "connected")?.external_account_id || data.connections.find((connection) => connection.provider === "google_calendar" && connection.status === "connected")?.external_account_id || "verified Google account")}.</div>
         )}
