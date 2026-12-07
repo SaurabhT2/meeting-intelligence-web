@@ -156,6 +156,7 @@ export type WorkflowAction = {
   result?: Record<string, unknown> | null;
   failure_code?: string | null;
   created_at: string;
+  compensation_action_id?: string | null;
 };
 
 export type WorkflowApproval = {
