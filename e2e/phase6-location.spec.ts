@@ -18,14 +18,12 @@ async function signIn(page: Page, request: APIRequestContext) {
   const session = await response.json();
   const authClient = createClient(supabaseUrl!, anonKey!);
   const storageKey = (authClient.auth as unknown as { storageKey: string }).storageKey;
-  // Establish the app origin before writing storage, then reload so the browser's
-  // Supabase singleton reads the exact session format and key used by the SDK.
-  await page.goto("/");
-  await page.evaluate(
+  // Install the session before any application bundle initializes Supabase.
+  // This also makes every navigation in the test context start authenticated.
+  await page.addInitScript(
     ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
     { key: storageKey, value: session },
   );
-  await page.reload();
   await page.goto("/locations");
   await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
@@ -178,7 +176,6 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
-    await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByLabel("Event name").fill("Pune Product Summit");
