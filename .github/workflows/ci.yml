@@ -104,7 +104,7 @@ jobs:
           eval "$(supabase status -o env)"
           email='acceptance-owner@example.test'
           password='Phase6-E2E-Only-2026!'
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "update auth.users set encrypted_password = extensions.crypt('$password', extensions.gen_salt('bf')), email_confirmed_at = coalesce(email_confirmed_at, now()), confirmed_at = coalesce(confirmed_at, now()), is_sso_user = false, is_anonymous = false where email = '$email';"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "update auth.users set encrypted_password = extensions.crypt('$password', extensions.gen_salt('bf')), email_confirmed_at = coalesce(email_confirmed_at, now()), is_sso_user = false, is_anonymous = false where email = '$email';"
           test "$(psql "$DB_URL" -Atc "select count(*) from auth.users where email = '$email' and encrypted_password <> '';" )" = "1"
           {
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
