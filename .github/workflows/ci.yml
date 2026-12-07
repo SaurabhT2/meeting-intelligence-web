@@ -131,7 +131,7 @@ jobs:
         env:
           CI: "true"
           NEXT_PUBLIC_EMAIL_OTP_ENABLED: "true"
-          MAILPIT_URL: http://127.0.0.1:54324
+          INBUCKET_URL: http://127.0.0.1:54324
 
       - name: Stop isolated Supabase
         if: always()
