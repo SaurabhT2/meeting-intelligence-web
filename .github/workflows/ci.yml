@@ -130,7 +130,6 @@ jobs:
         run: npm run test:e2e -- --grep "Phase 6 location intelligence browser acceptance"
         env:
           CI: "true"
-          INBUCKET_URL: http://127.0.0.1:54324
 
       - name: Stop isolated Supabase
         if: always()
