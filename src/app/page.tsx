@@ -1817,7 +1817,7 @@ export default function Home() {
 
   if (!session) return (
     <main className="auth-shell">
-      <div className="auth-card">
+      <div className="auth-card" data-supabase-configured={isSupabaseConfigured ? "true" : "false"}>
         <div className="brand-mark"><FileAudio size={23} /></div>
         <p className="eyebrow">PRIVATE MEETING WORKSPACE</p>
         <h1>Every conversation,<br /><span>made useful.</span></h1>
