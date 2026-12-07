@@ -188,13 +188,13 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await page.getByLabel("Event type").selectOption("conference");
     await page.getByLabel("First day").fill("2026-12-04");
     await page.getByLabel("Last day (optional)").fill("2026-12-05");
-    await page.getByLabel("Time zone, for example Asia/Kolkata").fill("Asia/Kolkata");
+    await page.getByLabel("Time zone").fill("Asia/Kolkata");
     await page.getByRole("button", { name: "Create event" }).click();
     await expect(page.getByText("Event created. Attach meetings to it to build the briefing.")).toBeVisible();
     await page.getByRole("button", { name: "Attach loaded meeting" }).click();
-    await expect(page.getByText("Meeting attached to Pune Product Summit.")).toBeVisible();
+    await expect(page.getByText(/Meeting attached to Pune Product Summit/)).toBeVisible();
     await page.getByRole("button", { name: "Show briefing" }).click();
-    await expect(page.getByText("Convention Centre, Hall A")).toBeVisible();
+    await expect(page.getByText(/Venues: Convention Centre, Hall A/)).toBeVisible();
     await expect(page.getByText(/0?9:00(?:\\s?AM)?\\s*[·-]\\s*Customer review/)).toBeVisible();
     await expect(page.getByText(/only meetings you attached/i)).toBeVisible();
 
