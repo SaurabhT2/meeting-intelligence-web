@@ -16,6 +16,7 @@ async function signIn(page: Page, request: APIRequestContext) {
   const responseBody = await response.text();
   expect(response.ok(), "Local Supabase test-user sign-in must succeed: " + responseBody).toBeTruthy();
   const session = JSON.parse(responseBody);
+  session.expires_at = Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
   const hostname = new URL(supabaseUrl!).hostname;
   const projectRefs = [...new Set([
     hostname.split(".")[0],
