@@ -25,8 +25,10 @@ async function signIn(page: Page, request: APIRequestContext) {
   expect(error, "Supabase client must normalize the local test session").toBeNull();
   const browserSession = normalized.session ?? session;
   const storageKey = (authClient.auth as unknown as { storageKey: string }).storageKey;
-  await page.addInitScript(
-    "window.localStorage.setItem(" + JSON.stringify(storageKey) + ", " + JSON.stringify(JSON.stringify(browserSession)) + ");",
+  await page.goto("/");
+  await page.evaluate(
+    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
+    { key: storageKey, value: browserSession },
   );
 }
 
