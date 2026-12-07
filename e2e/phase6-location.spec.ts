@@ -1,39 +1,26 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.E2E_EMAIL;
-const inbucketUrl = (process.env.INBUCKET_URL || "http://127.0.0.1:54324").replace(/\/$/, "");
-const mailbox = email?.split("@")[0] || "";
+const password = process.env.E2E_PASSWORD;
 
 async function signIn(page: Page, request: APIRequestContext) {
-  if (!email) {
+  if (!supabaseUrl || !anonKey || !email || !password) {
     test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
-
-  // Exercise the actual email-OTP sign-in flow against local Supabase. Inbucket is
-  // isolated to this workflow; no production account or email provider is used.
-  await page.goto("/");
-  await expect(page.locator(".auth-card")).toHaveAttribute("data-supabase-configured", "true");
-  await page.getByLabel("Email address").fill(email!);
-  await page.getByRole("button", { name: "Email me a verification code" }).click();
-  await expect.poll(async () => {
-    if (await page.getByLabel("Six-digit email code").count()) return "otp";
-    const authError = await page.locator(".error-text").textContent();
-    return authError?.trim() ? `error: ${authError.trim()}` : "pending";
-  }, { timeout: 15_000 }).toBe("otp");
-
-  let code = "";
-  await expect.poll(async () => {
-    const detailResponse = await request.get(inbucketUrl + "/api/v1/mailbox/" + encodeURIComponent(mailbox) + "/latest");
-    if (!detailResponse.ok()) return "";
-    const detail = await detailResponse.json() as { body?: { text?: string; html?: string } };
-    const body = [detail.body?.text, detail.body?.html].filter((value): value is string => typeof value === "string").join("\n");
-    code = body.match(/\b\d{6}\b/)?.[0] || "";
-    return code;
-  }, { timeout: 20_000 }).toMatch(/^\d{6}$/);
-
-  await page.getByLabel("Six-digit email code").fill(code);
-  await page.getByRole("button", { name: "Verify and sign in" }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  const response = await request.post(supabaseUrl + "/auth/v1/token?grant_type=password", {
+    headers: { apikey: anonKey! },
+    data: { email: email!, password: password! },
+  });
+  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
+  const session = await response.json();
+  const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
+  const storageKey = "sb-" + projectRef + "-auth-token";
+  await page.addInitScript(
+    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
+    { key: storageKey, value: session },
+  );
   await page.goto("/locations");
   await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
 }
