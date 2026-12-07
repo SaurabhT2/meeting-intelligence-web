@@ -2265,7 +2265,7 @@ export default function Home() {
             </div>
             </>
           )}
-          {token && <NotificationPreferencesPanel accessToken={token} />}
+          {token && <NotificationPreferencesPanel key={token} accessToken={token} />}
           <form className="action-row" onSubmit={createAction}>
             <div className="field">
               <label htmlFor="action-source">Source meeting</label>
