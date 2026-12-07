@@ -48,9 +48,9 @@ jobs:
         continue-on-error: true
         run: set -o pipefail; npm run build 2>&1 | tee build.log
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://nxkooahxizfbqgrsnvjd.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-          NEXT_PUBLIC_API_BASE_URL: https://api.example.test
+          NEXT_PUBLIC_SUPABASE_URL: https://meeting-intelligence-e2e.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-anon-key-not-used
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
           NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
 
       - name: Upload quality diagnostics
@@ -69,7 +69,7 @@ jobs:
     name: Web Playwright browser acceptance
     runs-on: ubuntu-24.04
     needs: quality
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out Web application
         uses: actions/checkout@v5
@@ -79,19 +79,55 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
+      - name: Check out API migrations and local Supabase configuration
+        run: git clone --depth 1 https://github.com/SaurabhT2/meeting-intelligence-api.git api
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Start isolated Supabase and apply migrations
+        working-directory: api
+        run: |
+          supabase start
+          supabase db reset
+
+      - name: Enable password sign-in for the synthetic local test user
+        working-directory: api
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          email='acceptance-owner@example.test'
+          password='Phase6-E2E-Only-2026!'
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "update auth.users set encrypted_password = extensions.crypt('$password', extensions.gen_salt('bf')), email_confirmed_at = coalesce(email_confirmed_at, now()), is_sso_user = false, is_anonymous = false where email = '$email';"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at) select gen_random_uuid(), id, id::text, 'email', jsonb_build_object('sub', id::text, 'email', email, 'email_verified', true), now(), now(), now() from auth.users where email = '$email' on conflict (provider_id, provider) do update set identity_data = excluded.identity_data, updated_at = now();"
+          test "$(psql "$DB_URL" -Atc "select count(*) from auth.users u join auth.identities i on i.user_id = u.id and i.provider = 'email' where u.email = '$email' and u.encrypted_password <> '';" )" = "1"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000"
+            echo "NEXT_PUBLIC_AUDIO_BUCKET=meeting-audio"
+            echo "E2E_EMAIL=$email"
+            echo "E2E_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
+      - name: Install Web dependencies
         run: npm install
 
       - name: Install Chromium and system dependencies
         run: npx playwright install --with-deps chromium
 
       - name: Browser functional acceptance
-        run: npm run test:e2e
+        run: npm run test:e2e -- --grep "Phase 6 location intelligence browser acceptance"
         env:
           CI: "true"
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || '' }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || '' }}
-          NEXT_PUBLIC_API_BASE_URL: ${{ secrets.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000' }}
-          NEXT_PUBLIC_AUDIO_BUCKET: meeting-audio
-          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+
+      - name: Stop isolated Supabase
+        if: always()
+        working-directory: api
+        run: supabase stop --no-backup || true

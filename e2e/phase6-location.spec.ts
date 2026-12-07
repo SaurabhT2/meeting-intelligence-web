@@ -7,18 +7,19 @@ const password = process.env.E2E_PASSWORD;
 
 async function signIn(page: Page, request: APIRequestContext) {
   if (!supabaseUrl || !anonKey || !email || !password) {
-    test.skip(true, "Authenticated Phase 6 browser acceptance requires a dedicated non-production E2E account.");
+    test.skip(true, "Phase 6 browser acceptance requires the isolated local Supabase test identity.");
   }
   const response = await request.post(
     supabaseUrl + "/auth/v1/token?grant_type=password",
     { headers: { apikey: anonKey! }, data: { email: email!, password: password! } },
   );
-  expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
-  const session = await response.json();
+  const responseBody = await response.text();
+  expect(response.ok(), "Local Supabase test-user sign-in must succeed: " + responseBody).toBeTruthy();
+  const session = JSON.parse(responseBody);
   const projectRef = new URL(supabaseUrl!).hostname.split(".")[0];
+  const storageKey = "sb-" + projectRef + "-auth-token";
   await page.addInitScript(
-    ({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)),
-    { key: "sb-" + projectRef + "-auth-token", value: session },
+    "window.localStorage.setItem(" + JSON.stringify(storageKey) + ", " + JSON.stringify(JSON.stringify(session)) + ");",
   );
 }
 
@@ -87,8 +88,10 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
 
     await page.goto("/locations");
     await expect(page.getByRole("heading", { name: "Contextual location" })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("sb-nxkooahxizfbqgrsnvjd-auth-token"))).not.toBeNull();
+    await expect.poll(() => page.evaluate(
+      (key) => localStorage.getItem(key),
+      "sb-" + new URL(supabaseUrl!).hostname.split(".")[0] + "-auth-token",
+    )).not.toBeNull();
     await page.getByPlaceholder("Or paste a meeting UUID").fill(meetingId);
     await page.getByRole("button", { name: "Load meeting" }).click();
     await expect(page.getByText("No basemap: nothing is loaded from a map provider to draw this plot.")).toBeVisible();
@@ -110,13 +113,12 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
   });
 
   test("conference and offsite briefing is explicitly attached and grouped by event time zone", async ({ page, request }) => {
-    test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      "Run in the dedicated mocked Phase 6 browser acceptance step.");
     await signIn(page, request);
     const meetingId = "11111111-1111-4111-8111-111111111111";
     const eventId = "55555555-5555-4555-8555-555555555555";
     const ownerId = "44444444-4444-4444-8444-444444444444";
     let events: Array<Record<string, unknown>> = [];
+    let attached = false;
     const event = {
       id: eventId, owner_id: ownerId, name: "Pune Product Summit", kind: "conference",
       starts_on: "2026-12-04", ends_on: "2026-12-05", timezone: "Asia/Kolkata",
@@ -153,8 +155,24 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
         events = [event];
         return json(event, 201);
       }
-      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "PUT") return route.fulfill({ status: 204, body: "" });
-      if (path === "/api/v1/locations/events/" + eventId + "/briefing") return json(briefing);
+      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "PUT") {
+        attached = true;
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (path === "/api/v1/locations/events/" + eventId + "/meetings/" + meetingId && method === "DELETE") {
+        attached = false;
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (path === "/api/v1/locations/events/" + eventId + "/briefing") {
+        return json(attached ? briefing : {
+          ...briefing, meeting_count: 0, venues: ["Convention Centre"], linked_entities: [],
+          days: briefing.days.map((day) => ({ ...day, meetings: [], venues: [] })),
+        });
+      }
+      if (path === "/api/v1/locations/events/" + eventId && method === "DELETE") {
+        events = [];
+        return route.fulfill({ status: 204, body: "" });
+      }
       return json({ detail: "Unexpected test API request: " + method + " " + path }, 500);
     });
 
@@ -174,5 +192,15 @@ test.describe("Phase 6 location intelligence browser acceptance", () => {
     await expect(page.getByText("Convention Centre, Hall A")).toBeVisible();
     await expect(page.getByText(/0?9:00(?:\\s?AM)?\\s*[·-]\\s*Customer review/)).toBeVisible();
     await expect(page.getByText(/only meetings you attached/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "Remove loaded meeting" }).click();
+    await expect(page.getByText("Meeting removed from the event. The meeting itself was not changed.")).toBeVisible();
+    expect(attached).toBe(false);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Delete event" }).click();
+    await expect(page.getByText("Event deleted. Meetings were not affected.")).toBeVisible();
+    await expect(page.getByLabel("Event")).toContainText("No events yet");
+    expect(events).toHaveLength(0);
   });
 });
