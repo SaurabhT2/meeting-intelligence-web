@@ -2305,6 +2305,29 @@ export default function Home() {
               ))}
             </div>
           )}
+          {workflowActions.filter((item) => item.status === "rolled_back").length > 0 && (
+            <div className="recording-list">
+              {workflowActions.filter((item) => item.status === "rolled_back").map((item) => {
+                const rollback = item.result?.rollback;
+                const reason = rollback && typeof rollback === "object" && "reason" in rollback
+                  ? String(rollback.reason)
+                  : "No reason recorded";
+                return (
+                  <article className="saved-answer-row" key={item.id}>
+                    <div className="recording-file-icon"><ShieldCheck size={18} /></div>
+                    <div className="recording-details">
+                      <div className="recording-title">
+                        <strong>Follow-up draft revoked</strong>
+                        <span className="job-state failed">Rolled back</span>
+                      </div>
+                      <p>{reason}</p>
+                      <small>Internal draft retained in the audit history; no external message was sent</small>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
           {notifications.length > 0 && (
             <>
             <div className="recording-list">
