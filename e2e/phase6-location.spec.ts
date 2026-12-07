@@ -33,6 +33,13 @@ async function signIn(page: Page) {
     if (message.type() === "error") console.log("Phase 6 browser console error:", message.text());
   });
   console.log("Phase 6 location page:", (await page.locator("body").innerText()).slice(0, 1000));
+  console.log("Phase 6 inputs:", await page.locator("input").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      placeholder: (node as HTMLInputElement).placeholder,
+      type: (node as HTMLInputElement).type,
+      visible: Boolean(node.getClientRects().length),
+    })),
+  ));
   await expect(page.getByPlaceholder("Or paste a meeting UUID")).toBeVisible();
 }
 test.describe("Phase 6 location intelligence browser acceptance", () => {
