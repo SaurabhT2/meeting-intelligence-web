@@ -234,6 +234,8 @@ export default function Home() {
   const [actionDueDate, setActionDueDate] = useState("");
   const [actionMeetingId, setActionMeetingId] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
+  const [rollbackReasons, setRollbackReasons] = useState<Record<string, string>>({});
+  const [rollbackBusy, setRollbackBusy] = useState<string | null>(null);
   const [editingTranscript, setEditingTranscript] = useState(false);
   const [transcriptDraft, setTranscriptDraft] = useState("");
   const [folders, setFolders] = useState<MeetingFolder[]>([]);
@@ -1566,6 +1568,37 @@ export default function Home() {
   const markNotificationRead = (notificationId: string) => updateNotificationStatus(notificationId, "read");
   const dismissNotification = (notificationId: string) => updateNotificationStatus(notificationId, "dismissed");
 
+  const proposeDraftRollback = async (actionId: string) => {
+    if (!token) return;
+    const reason = rollbackReasons[actionId]?.trim() || "";
+    if (reason.length < 3) {
+      setActionsError("Enter a reason of at least 3 characters before proposing rollback.");
+      return;
+    }
+    setRollbackBusy(actionId);
+    setActionsError("");
+    try {
+      await apiRequest(
+        `/api/v1/workflows/actions/${encodeURIComponent(actionId)}/rollback`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            reason,
+            payload: {},
+            idempotency_key: `web-rollback-${crypto.randomUUID()}`,
+          }),
+        },
+      );
+      setRollbackReasons((current) => ({ ...current, [actionId]: "" }));
+      await loadActions();
+    } catch (e) {
+      setActionsError(e instanceof Error ? e.message : "Rollback proposal could not be created.");
+    } finally {
+      setRollbackBusy(null);
+    }
+  };
+
   const updateAutoGenerateNotes = async (enabled: boolean) => {
     if (!token) return;
     const previous = autoGenerateNotes;
@@ -2241,6 +2274,32 @@ export default function Home() {
                     </div>
                     <p>{String(item.result?.draft || "")}</p>
                     <small>{item.action_type} · No external message was sent</small>
+                    {item.action_type === "prepare_follow_up_draft"
+                      && item.destination === "internal"
+                      && !item.compensation_action_id && (
+                      <div className="field">
+                        <label htmlFor={`rollback-reason-${item.id}`}>Reason to revoke this draft</label>
+                        <input
+                          id={`rollback-reason-${item.id}`}
+                          value={rollbackReasons[item.id] || ""}
+                          onChange={(event) => setRollbackReasons((current) => ({
+                            ...current,
+                            [item.id]: event.target.value,
+                          }))}
+                          placeholder="Explain why this draft should be revoked"
+                          maxLength={2000}
+                        />
+                        <button
+                          className="secondary compact"
+                          type="button"
+                          disabled={rollbackBusy === item.id || (rollbackReasons[item.id] || "").trim().length < 3}
+                          onClick={() => void proposeDraftRollback(item.id)}
+                        >
+                          {rollbackBusy === item.id ? "Submitting…" : "Propose rollback"}
+                        </button>
+                        <small>Creates an approval request; it does not send or delete any external message.</small>
+                      </div>
+                    )}
                   </div>
                 </article>
               ))}
