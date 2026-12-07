@@ -12,6 +12,7 @@ async function signIn(page: Page, request: APIRequestContext) {
   // Exercise the actual email-OTP sign-in flow against local Supabase. Inbucket is
   // isolated to this workflow; no production account or email provider is used.
   await page.goto("/");
+  await expect(page.locator(".auth-card")).toHaveAttribute("data-supabase-configured", "true");
   await page.getByLabel("Email address").fill(email!);
   await page.getByRole("button", { name: "Email me a verification code" }).click();
   await expect.poll(async () => {
