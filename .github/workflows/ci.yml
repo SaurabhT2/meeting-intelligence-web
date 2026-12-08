@@ -185,6 +185,24 @@ jobs:
         env:
           CI: "true"
 
+      - name: Print local API diagnostics
+        if: always()
+        run: |
+          if [ -f /tmp/meeting-intelligence-api.log ]; then
+            tail -n 500 /tmp/meeting-intelligence-api.log
+          fi
+
+      - name: Upload browser and API diagnostics
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: authenticated-browser-diagnostics
+          path: |
+            test-results/
+            playwright-report/
+            /tmp/meeting-intelligence-api.log
+          if-no-files-found: warn
+
       - name: Stop isolated Supabase
         if: always()
         working-directory: api
