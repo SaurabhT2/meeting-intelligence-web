@@ -52,7 +52,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.goto("/memory");
     await expect(page.getByRole("heading", { level: 1, name: "Executive Memory" })).toBeVisible();
     await expect(page.getByText("Executive Memory retention")).toBeVisible();
-    await expect(page.getByText("365 days")).toBeVisible();
+    await expect(page.getByText("365 days", { exact: true }).first()).toBeVisible();
     await Promise.all([entitiesResponse, retentionResponse]);
     await page.getByRole("button", { name: "Decision ledger" }).click();
     await expect(page.getByRole("heading", { name: "Decision ledger" })).toBeVisible();
@@ -225,6 +225,36 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     let updateCount = 0;
     let deleteCount = 0;
     let builtInWriteCount = 0;
+    const meetingId = "11111111-1111-4111-8111-111111111111";
+    await page.route(`**/api/v1/meetings/${meetingId}**`, async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/notes/status")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            meeting_id: meetingId, job_id: null, status: "not_started",
+            artifact_id: null, generated_by: null, error_code: null,
+          }),
+        });
+        return;
+      }
+      if (path.endsWith("/notes")) {
+        await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "No saved notes." }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          meeting_id: meetingId, title: "E2E Template Fixture Meeting", source: "web",
+          started_at: null, ended_at: null, transcript_id: null, transcript: null,
+          language: null, model: null, segments: [], speakers: [],
+          diarization_provider: null, diarization_model: null,
+          created_at: "2026-12-07T10:00:00Z",
+        }),
+      });
+    });
     await page.route("**/api/v1/notes/templates**", async (route) => {
       const url = new URL(route.request().url());
       const method = route.request().method();
@@ -266,6 +296,9 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Meeting intelligence" })).toBeVisible();
+    await page.getByLabel("Meeting ID").fill(meetingId);
+    await page.getByRole("button", { name: "Find meeting" }).click();
+    await expect(page.getByRole("heading", { name: "E2E Template Fixture Meeting" })).toBeVisible();
     await page.getByLabel("Create custom template").fill("E2E Custom Template");
     await page.getByLabel("AI instructions").fill("Focus on decisions");
     await page.getByLabel("Sections").fill("Decisions");
