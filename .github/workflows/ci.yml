@@ -127,7 +127,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Browser functional acceptance
-        run: npm run test:e2e -- --grep "Phase 6 location intelligence browser acceptance"
+        run: npm run test:e2e -- --grep "Phase 6 location intelligence browser acceptance|Authenticated Phase 4 browser acceptance"
         env:
           CI: "true"
 
