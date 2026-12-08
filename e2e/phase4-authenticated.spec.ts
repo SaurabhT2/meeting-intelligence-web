@@ -206,7 +206,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-30");
     await page.getByLabel("To", { exact: true }).fill("2026-11-01");
-    await expect(page.getByRole("alert").getByText("Start date must be on or before end date.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Search" })).toBeDisabled();
     expect(requestCount).toBe(0);
   });
 
