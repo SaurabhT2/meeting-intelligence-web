@@ -4,16 +4,23 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const email = process.env.E2E_EMAIL;
 const password = process.env.E2E_PASSWORD;
+const otherEmail = process.env.E2E_OTHER_EMAIL;
+const otherPassword = process.env.E2E_OTHER_PASSWORD;
 
-async function signIn(page: Page, request: APIRequestContext) {
-  if (!supabaseUrl || !anonKey || !email || !password) {
-    test.skip(true, "Authenticated E2E requires E2E_EMAIL and E2E_PASSWORD.");
+async function signInAs(
+  page: Page,
+  request: APIRequestContext,
+  userEmail: string,
+  userPassword: string,
+) {
+  if (!supabaseUrl || !anonKey) {
+    test.skip(true, "Authenticated E2E requires the isolated local Supabase configuration.");
   }
   const response = await request.post(
     supabaseUrl + "/auth/v1/token?grant_type=password",
     {
       headers: { apikey: anonKey! },
-      data: { email: email!, password: password! },
+      data: { email: userEmail, password: userPassword },
     },
   );
   expect(response.ok(), "Supabase test-user sign-in must succeed").toBeTruthy();
@@ -26,6 +33,13 @@ async function signIn(page: Page, request: APIRequestContext) {
   );
 }
 
+async function signIn(page: Page, request: APIRequestContext) {
+  if (!email || !password) {
+    test.skip(true, "Authenticated E2E requires E2E_EMAIL and E2E_PASSWORD.");
+  }
+  await signInAs(page, request, email!, password!);
+}
+
 test.describe("Authenticated Phase 4 browser acceptance", () => {
   test("Executive Memory loads owner-scoped data and retention controls", async ({ page, request }) => {
     await signIn(page, request);
@@ -36,11 +50,11 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       (response) => response.url().includes("/api/v1/memory/retention") && response.status() === 200,
     );
     await page.goto("/memory");
-    await expect(page.getByRole("heading", { name: "Executive Memory" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Executive Memory" })).toBeVisible();
     await expect(page.getByText("Executive Memory retention")).toBeVisible();
-    await expect(page.getByText("365 days")).toBeVisible();
+    await expect(page.getByText("365 days", { exact: true }).first()).toBeVisible();
     await Promise.all([entitiesResponse, retentionResponse]);
-    await page.getByRole("button", { name: "Decision ledger" }).click();
+    await page.getByRole("button", { name: "Decision ledger", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Decision ledger" })).toBeVisible();
   });
 
@@ -62,7 +76,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       (response) => response.url().includes("/api/v1/memory/decision-dashboard") && response.status() === 200,
     );
     await page.goto("/memory");
-    await expect(page.getByRole("heading", { name: "Executive Memory" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Executive Memory" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Pending decision dashboard" })).toBeVisible();
     await dashboardResponse;
     await expect(page.getByText("with conflicts")).toBeVisible();
@@ -140,7 +154,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.goto("/delivery");
     await expect(page.getByRole("heading", { name: "Promise to delivery" })).toBeVisible();
     await deliveryResponse;
-    await expect(page.getByText("Confirmed commitments")).toBeVisible();
+    await expect(page.getByText("Confirmed commitments", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Delivery by owner" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Repeatedly carried forward" })).toBeVisible();
   });
@@ -171,7 +185,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-01");
     await page.getByLabel("To", { exact: true }).fill("2026-11-30");
-    await page.getByLabel("Meeting").selectOption("11111111-1111-4111-8111-111111111111");
+    await page.locator("#search-meeting-id").selectOption("11111111-1111-4111-8111-111111111111");
     await page.getByLabel("Speaker").fill("speaker_1");
     await page.getByLabel("Participant").fill("Alex Chen");
     await page.getByLabel("Customer").fill("Acme Corp");
@@ -192,7 +206,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-30");
     await page.getByLabel("To", { exact: true }).fill("2026-11-01");
-    await expect(page.getByRole("alert").getByText("Start date must be on or before end date.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Search" })).toBeDisabled();
     expect(requestCount).toBe(0);
   });
 
@@ -211,6 +225,36 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     let updateCount = 0;
     let deleteCount = 0;
     let builtInWriteCount = 0;
+    const meetingId = "11111111-1111-4111-8111-111111111111";
+    await page.route(`**/api/v1/meetings/${meetingId}**`, async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/notes/status")) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            meeting_id: meetingId, job_id: null, status: "not_started",
+            artifact_id: null, generated_by: null, error_code: null,
+          }),
+        });
+        return;
+      }
+      if (path.endsWith("/notes")) {
+        await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "No saved notes." }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          meeting_id: meetingId, title: "E2E Template Fixture Meeting", source: "web",
+          started_at: null, ended_at: null, transcript_id: null, transcript: null,
+          language: null, model: null, segments: [], speakers: [],
+          diarization_provider: null, diarization_model: null,
+          created_at: "2026-12-07T10:00:00Z",
+        }),
+      });
+    });
     await page.route("**/api/v1/notes/templates**", async (route) => {
       const url = new URL(route.request().url());
       const method = route.request().method();
@@ -251,26 +295,29 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       await route.continue();
     });
     await page.goto("/");
-    await expect(page.getByText("Your uploads and locally transcribed meetings.")).toBeVisible();
-    await page.getByLabel("Template name").fill("E2E Custom Template");
+    await expect(page.getByRole("heading", { level: 1, name: "Meeting intelligence" })).toBeVisible();
+    await page.getByLabel("Meeting ID").fill(meetingId);
+    await page.getByRole("button", { name: "Find meeting" }).click();
+    await expect(page.getByRole("heading", { name: "E2E Template Fixture Meeting" })).toBeVisible();
+    await page.getByLabel("Create custom template").fill("E2E Custom Template");
     await page.getByLabel("AI instructions").fill("Focus on decisions");
     await page.getByLabel("Sections").fill("Decisions");
     await page.getByRole("button", { name: "Create template" }).click();
     await expect.poll(() => createCount).toBe(1);
-    await expect(page.getByText("E2E Custom Template", { exact: true })).toBeVisible();
-    const customCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" });
+    await expect(page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" }).first()).toBeVisible();
+    const customCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" }).first();
     await customCard.getByRole("button", { name: "Edit" }).click();
-    await page.getByLabel("Template name").fill("E2E Custom Template Edited");
+    await page.getByLabel("Edit custom template").fill("E2E Custom Template Edited");
     await page.getByLabel("AI instructions").fill("Focus on risks and decisions");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect.poll(() => updateCount).toBe(1);
-    await expect(page.getByText("E2E Custom Template Edited", { exact: true })).toBeVisible();
-    const editedCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" });
+    await expect(page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" }).first()).toBeVisible();
+    const editedCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" }).first();
     await editedCard.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByRole("alertdialog", { name: "Delete custom template?" })).toBeVisible();
     await page.getByRole("button", { name: "Confirm delete" }).click();
     await expect.poll(() => deleteCount).toBe(1);
-    await expect(page.getByText("E2E Custom Template Edited", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" })).toHaveCount(0);
     expect(builtInWriteCount).toBe(0);
   });
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
@@ -282,5 +329,32 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
     await commitmentsResponse;
     await expect(page.getByText("Total current commitments")).toBeVisible();
+  });
+
+  test("Commitment Ledger isolates records between two authenticated owners", async ({ browser, request }) => {
+    if (!email || !password || !otherEmail || !otherPassword) {
+      test.skip(true, "Two-owner acceptance requires both isolated local Supabase test identities.");
+    }
+    const ownerOneContext = await browser.newContext();
+    const ownerTwoContext = await browser.newContext();
+    try {
+      const ownerOnePage = await ownerOneContext.newPage();
+      const ownerTwoPage = await ownerTwoContext.newPage();
+      await signInAs(ownerOnePage, request, email!, password!);
+      await signInAs(ownerTwoPage, request, otherEmail!, otherPassword!);
+
+      await ownerOnePage.goto("/commitments");
+      await expect(ownerOnePage.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
+      await expect(ownerOnePage.getByText("Owner one private commitment", { exact: true })).toBeVisible();
+      await expect(ownerOnePage.getByText("Owner two private commitment", { exact: true })).toHaveCount(0);
+
+      await ownerTwoPage.goto("/commitments");
+      await expect(ownerTwoPage.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
+      await expect(ownerTwoPage.getByText("Owner two private commitment", { exact: true })).toBeVisible();
+      await expect(ownerTwoPage.getByText("Owner one private commitment", { exact: true })).toHaveCount(0);
+    } finally {
+      await ownerOneContext.close();
+      await ownerTwoContext.close();
+    }
   });
 });
