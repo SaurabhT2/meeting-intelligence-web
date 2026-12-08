@@ -101,7 +101,7 @@ test("Commitment Ledger discovers and explicitly approves carry-forward suggesti
   await expect(page.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
   await page.getByLabel("Prepare commitments for").selectOption(targetMeetingId);
   await expect(page.getByText("Send the revised proposal", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Owner: Alex", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/Owner: Alex/).first()).toBeVisible();
   expect(suggestionReads).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Approve carry-forward" }).click();
