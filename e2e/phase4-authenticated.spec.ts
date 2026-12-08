@@ -50,7 +50,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       (response) => response.url().includes("/api/v1/memory/retention") && response.status() === 200,
     );
     await page.goto("/memory");
-    await expect(page.getByRole("heading", { name: "Executive Memory" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Executive Memory" })).toBeVisible();
     await expect(page.getByText("Executive Memory retention")).toBeVisible();
     await expect(page.getByText("365 days")).toBeVisible();
     await Promise.all([entitiesResponse, retentionResponse]);
@@ -76,7 +76,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       (response) => response.url().includes("/api/v1/memory/decision-dashboard") && response.status() === 200,
     );
     await page.goto("/memory");
-    await expect(page.getByRole("heading", { name: "Executive Memory" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Executive Memory" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Pending decision dashboard" })).toBeVisible();
     await dashboardResponse;
     await expect(page.getByText("with conflicts")).toBeVisible();
@@ -154,7 +154,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.goto("/delivery");
     await expect(page.getByRole("heading", { name: "Promise to delivery" })).toBeVisible();
     await deliveryResponse;
-    await expect(page.getByText("Confirmed commitments")).toBeVisible();
+    await expect(page.getByText("Confirmed commitments", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Delivery by owner" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Repeatedly carried forward" })).toBeVisible();
   });
@@ -185,7 +185,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-01");
     await page.getByLabel("To", { exact: true }).fill("2026-11-30");
-    await page.getByLabel("Meeting").selectOption("11111111-1111-4111-8111-111111111111");
+    await page.locator("#search-meeting-id").selectOption("11111111-1111-4111-8111-111111111111");
     await page.getByLabel("Speaker").fill("speaker_1");
     await page.getByLabel("Participant").fill("Alex Chen");
     await page.getByLabel("Customer").fill("Acme Corp");
@@ -265,8 +265,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       await route.continue();
     });
     await page.goto("/");
-    await expect(page.getByText("Your uploads and locally transcribed meetings.")).toBeVisible();
-    await page.getByLabel("Template name").fill("E2E Custom Template");
+    await expect(page.getByRole("heading", { level: 1, name: "Meeting intelligence" })).toBeVisible();
+    await page.getByLabel("Create custom template").fill("E2E Custom Template");
     await page.getByLabel("AI instructions").fill("Focus on decisions");
     await page.getByLabel("Sections").fill("Decisions");
     await page.getByRole("button", { name: "Create template" }).click();
@@ -274,7 +274,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByText("E2E Custom Template", { exact: true })).toBeVisible();
     const customCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" });
     await customCard.getByRole("button", { name: "Edit" }).click();
-    await page.getByLabel("Template name").fill("E2E Custom Template Edited");
+    await page.getByLabel("Edit custom template").fill("E2E Custom Template Edited");
     await page.getByLabel("AI instructions").fill("Focus on risks and decisions");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect.poll(() => updateCount).toBe(1);
