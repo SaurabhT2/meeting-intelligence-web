@@ -54,7 +54,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByText("Executive Memory retention")).toBeVisible();
     await expect(page.getByText("365 days", { exact: true }).first()).toBeVisible();
     await Promise.all([entitiesResponse, retentionResponse]);
-    await page.getByRole("button", { name: "Decision ledger" }).click();
+    await page.getByRole("button", { name: "Decision ledger", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Decision ledger" })).toBeVisible();
   });
 
@@ -304,20 +304,20 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByLabel("Sections").fill("Decisions");
     await page.getByRole("button", { name: "Create template" }).click();
     await expect.poll(() => createCount).toBe(1);
-    await expect(page.getByText("E2E Custom Template", { exact: true })).toBeVisible();
-    const customCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" });
+    await expect(page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" }).first()).toBeVisible();
+    const customCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" }).first();
     await customCard.getByRole("button", { name: "Edit" }).click();
     await page.getByLabel("Edit custom template").fill("E2E Custom Template Edited");
     await page.getByLabel("AI instructions").fill("Focus on risks and decisions");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect.poll(() => updateCount).toBe(1);
-    await expect(page.getByText("E2E Custom Template Edited", { exact: true })).toBeVisible();
-    const editedCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" });
+    await expect(page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" }).first()).toBeVisible();
+    const editedCard = page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" }).first();
     await editedCard.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByRole("alertdialog", { name: "Delete custom template?" })).toBeVisible();
     await page.getByRole("button", { name: "Confirm delete" }).click();
     await expect.poll(() => deleteCount).toBe(1);
-    await expect(page.getByText("E2E Custom Template Edited", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".notes-summary").filter({ hasText: "E2E Custom Template Edited" })).toHaveCount(0);
     expect(builtInWriteCount).toBe(0);
   });
   test("Commitment Ledger loads authenticated commitments", async ({ page, request }) => {
