@@ -2031,7 +2031,7 @@ export default function Home() {
         </section>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
         <EngagementCards className="content-grid">
-          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
+          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
             <div className="clip-panel" aria-label="Browser recording">
             <h4>Record with live notes</h4>
             <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
@@ -2057,7 +2057,7 @@ export default function Home() {
             </form>
             {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
           </section>
-          <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
+          <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a prior meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
             <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
             {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
               {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
@@ -2195,7 +2195,7 @@ export default function Home() {
         </section>
         <section className="panel recordings-panel" id="my-actions">
           <div className="panel-heading">
-            <div><span className="panel-icon violet"><Check /></span><div><h3>My Actions</h3><p>Track commitments and follow-ups across your meetings.</p></div></div>
+            <div><span className="panel-icon violet"><Check /></span><div><h3>Actions & follow-ups</h3><p>Track commitments and follow-ups across your meetings.</p></div></div>
             <div className="recording-actions">
               <a className="secondary compact" href="/agents">Agents</a>
               <a className="secondary compact" href="/integrations">Integrations</a>
