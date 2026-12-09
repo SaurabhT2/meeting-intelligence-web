@@ -167,3 +167,48 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .command-nav a{font-size:9px;padding:6px}
 .footer{padding-bottom:80px}
 }
+
+/* Mobile-first home refinement */
+.prior-meeting-tools{margin:14px 0 16px;border:1px solid #e8edf5;border-radius:10px;background:#fbfcff;padding:0 13px}
+.prior-meeting-tools>summary{cursor:pointer;list-style:none;padding:12px 2px;color:#52647d;font-size:11px;font-weight:700}
+.prior-meeting-tools>summary::-webkit-details-marker{display:none}
+.prior-meeting-tools>summary:after{content:"＋";float:right;color:#5474bd;font-size:14px}
+.prior-meeting-tools[open]>summary:after{content:"−"}
+.prior-meeting-tools .recording-overview{margin:0 0 13px}
+.prior-search-form{display:grid;gap:12px;padding-bottom:12px}
+.prior-search-form>.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.prior-search-form>.field{min-width:0}
+.prior-search-form input,.prior-search-form select{min-width:0}
+.prior-meeting-lookup{padding:14px;border:1px solid #edf0f6;border-radius:10px;background:#fcfdff}
+.prior-meeting-lookup .panel-heading{margin-bottom:12px}
+.prior-meeting-lookup form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:9px}
+.prior-meeting-lookup form .secondary{width:auto;white-space:nowrap}
+.error-banner{align-items:flex-start}
+@media(max-width:700px){
+  .main-panel{padding:16px 12px 20px}
+  .topbar{padding:8px 0 16px 46px;min-height:54px}
+  .topbar h1{font-size:18px}
+  .engagement-cards{display:block}
+  .upload-panel{margin-top:12px}
+  .panel{padding:14px;border-radius:11px}
+  .panel-heading{align-items:center;margin-bottom:14px}
+  .panel-heading>div{min-width:0}
+  .panel-heading p{line-height:1.45}
+  .prior-meeting-lookup{padding:12px}
+  .prior-meeting-lookup .panel-heading .step-label{display:none}
+  .prior-meeting-lookup form{grid-template-columns:minmax(0,1fr);gap:8px}
+  .prior-meeting-lookup form .secondary{width:100%}
+  .prior-meeting-tools{margin-top:12px}
+  .prior-search-form>.form-row{grid-template-columns:minmax(0,1fr)}
+  .prior-search-form>.form-row .field{min-width:0}
+  .recording-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .recording-overview>div{padding:9px 10px}
+  .recording-filters{overflow-x:auto;flex-wrap:nowrap;padding-bottom:3px}
+  .recording-filters button{flex:0 0 auto}
+  .command-center{position:static;right:auto;bottom:auto;width:100%;margin:18px 0 12px;padding:12px;border-radius:12px}
+  .command-form{align-items:stretch}
+  .command-form input{min-width:0}
+  .command-nav{display:none}
+  .footer{padding-bottom:16px}
+  .error-banner{font-size:11px;line-height:1.45}
+}

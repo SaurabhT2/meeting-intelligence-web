@@ -182,6 +182,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       }]) });
     });
     await page.goto("/");
+    await page.getByText("Library overview, search and filters").click();
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-01");
     await page.getByLabel("To", { exact: true }).fill("2026-11-30");
@@ -203,6 +204,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
     await page.goto("/");
+    await page.getByText("Library overview, search and filters").click();
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-30");
     await page.getByLabel("To", { exact: true }).fill("2026-11-01");
