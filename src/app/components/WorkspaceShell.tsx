@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Activity, BrainCircuit, Check, Clock3, FileAudio, Headphones, ListMusic, LogOut, MapPin, Menu, ShieldCheck, Sparkles, X, Plug } from "lucide-react";
+import { Activity, BrainCircuit, Check, Clock3, FileAudio, Headphones, ListMusic, LogOut, MapPin, Menu, ShieldCheck, Sparkles, X, Plug, UploadCloud, type LucideIcon } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 type WorkspaceSidebarProps = { email: string };
@@ -32,6 +32,11 @@ export function WorkspaceHeader({ email, apiConfigured }: WorkspaceHeaderProps) 
 type EngagementCardsProps = { children: React.ReactNode; className?: string };
 export function EngagementCards({ children, className = "" }: EngagementCardsProps) {
   return <div className={"engagement-cards " + className}>{children}</div>;
+}
+
+type WorkflowLaunchCardProps = { href: string; label: "New" | "Prior"; icon: LucideIcon };
+export function WorkflowLaunchCard({ href, label, icon: Icon }: WorkflowLaunchCardProps) {
+  return <Link className="home-launch-card" href={href}><span>{label}</span><Icon size={24} aria-hidden="true" /></Link>;
 }
 
 type CommandCenterProps = { question: string; onQuestionChange: (value: string) => void; onSubmit: (event: React.FormEvent<HTMLFormElement>) => void; disabled: boolean; busy: boolean };
