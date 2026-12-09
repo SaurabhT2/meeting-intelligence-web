@@ -212,3 +212,22 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
   .footer{padding-bottom:16px}
   .error-banner{font-size:11px;line-height:1.45}
 }
+
+
+/* Home is a focused launch surface; meeting history lives on /prior. */
+.home-launch{min-height:clamp(260px,42vh,460px);display:flex;align-items:flex-start;padding-top:clamp(42px,8vh,88px)}
+.home-launch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;width:100%;max-width:920px;margin:0 auto}
+.home-launch-card{min-height:168px;display:flex;align-items:center;justify-content:space-between;padding:28px 30px;border:1px solid #e2e8f1;border-radius:18px;background:#fff;color:var(--ink);text-decoration:none;font:700 23px Manrope,sans-serif;box-shadow:0 8px 28px #1c2d4a0a;transition:border-color .18s,transform .18s,box-shadow .18s}
+.home-launch-card:hover{border-color:#b9c9ee;transform:translateY(-2px);box-shadow:0 14px 34px #1c2d4a12}
+.home-launch-card svg{color:var(--blue)}
+.prior-meeting-tools[open] .prior-search-form .form-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:700px){
+  .home-launch{min-height:0;padding-top:26px;padding-bottom:34px}
+  .home-launch-grid{grid-template-columns:1fr;gap:14px}
+  .home-launch-card{min-height:112px;padding:22px;font-size:20px}
+  .prior-meeting-tools[open] .prior-search-form .form-row{grid-template-columns:minmax(0,1fr)}
+  .recording-filters{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:5px}
+  .recording-filters button{flex:0 0 auto}
+  .command-center{position:static;width:auto;margin:28px 0 0;box-shadow:0 8px 24px #1c2d4a0a}
+  .footer{padding-bottom:20px}
+}
