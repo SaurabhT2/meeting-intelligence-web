@@ -33,7 +33,7 @@ import {
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
-import { WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
+import { CommandCenter, EngagementCards, WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -2030,7 +2030,7 @@ export default function Home() {
           </div>}
         </section>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
-        <div className="content-grid">
+        <EngagementCards className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
             <div className="clip-panel" aria-label="Browser recording">
             <h4>Record with live notes</h4>
@@ -2078,7 +2078,7 @@ export default function Home() {
               </div>}
               <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
-        </div>
+        </EngagementCards>
         <section className="panel automation-panel">
           <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Automatic meeting summaries</h3><p>Optional, opt-in workflow</p></div></div></div>
           <label className="toggle-row">
@@ -2578,6 +2578,7 @@ export default function Home() {
             </div>
           </div>
         )}
+        <CommandCenter question={assistantQuestion} onQuestionChange={setAssistantQuestion} onSubmit={askMeetings} disabled={!apiConfigured || featureFlags?.meeting_assistant !== true || assistantBusy || assistantQuestion.trim().length < 3} busy={assistantBusy} />
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
