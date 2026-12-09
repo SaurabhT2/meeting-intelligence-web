@@ -54,7 +54,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(commandCenter).toBeVisible();
     expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
     await page.getByRole("link", { name: "Prior" }).click();
-    await expect(page).toHaveURL(/\\/prior$/);
+    await expect(page).toHaveURL(/prior$/);
     await expect(page.getByRole("region", { name: "Prior meetings" })).toBeVisible();
     await expect(page.getByLabel("Meeting ID")).toBeVisible();
     await expect(page.getByText("Library overview, search and filters")).toBeVisible();
