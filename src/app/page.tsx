@@ -33,6 +33,7 @@ import {
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
+import { CommandCenter, EngagementCards, WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -1958,22 +1959,9 @@ export default function Home() {
 
   return (
     <main className="app-shell">
-      <aside className="sidebar">
-        <div className="side-brand"><div className="brand-mark small"><FileAudio size={19} /></div><span>Meeting workspace</span></div>
-        <div className="workspace-label">WORKSPACE</div>
-        <a className="nav-item active" href="#top"><Activity size={17} /> Overview</a>
-        <a className="nav-item" href="#recordings"><ListMusic size={17} /> My recordings</a>
-        <a className="nav-item" href="#upload"><Headphones size={17} /> Transcribe</a>
-        <a className="nav-item" href="#ask"><Sparkles size={17} /> Ask meetings</a>
-        <a className="nav-item" href="/commitments"><Check size={17} /> Commitment ledger</a>
-        <a className="nav-item" href="/memory"><BrainCircuit size={17} /> Executive memory</a>
-        <a className="nav-item" href="/delivery"><Clock3 size={17} /> Promise to delivery</a>
-        <Link className="nav-item" href="/locations"><MapPin size={17} /> Location intelligence</Link>
-        <Link className="nav-item" href="/privacy"><ShieldCheck size={17} /> Privacy centre</Link>
-        <div className="sidebar-bottom"><div className="secure-label"><ShieldCheck size={15} /> Private workspace</div><div className="user-row"><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div><div className="user-meta"><strong>{session.user.email}</strong><span>Personal account</span></div><button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={16} /></button></div></div>
-      </aside>
+      <WorkspaceSidebar email={session.user.email || ""} />
       <section className="main-panel" id="top">
-        <header className="topbar"><div><p className="eyebrow">YOUR WORKSPACE</p><h1>Meeting intelligence</h1></div><div className="topbar-right"><span className="status-pill"><span /> Backend {apiConfigured ? "configured" : "not configured"}</span><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div></div></header>
+        <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
         {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
         {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
         <div className="welcome-row"><div><h2>Good to see you.</h2><p className="muted">Bring a recording or open a meeting already synced from your Android device.</p></div><div className="date-chip"><Clock3 size={15} /> Your private workspace</div></div>
@@ -2042,8 +2030,8 @@ export default function Home() {
           </div>}
         </section>
         <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
-        <div className="content-grid">
-          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>Transcribe a recording</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
+        <EngagementCards className="content-grid">
+          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
             <div className="clip-panel" aria-label="Browser recording">
             <h4>Record with live notes</h4>
             <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
@@ -2069,7 +2057,7 @@ export default function Home() {
             </form>
             {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
           </section>
-          <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
+          <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a prior meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
             <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
             {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
               {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
@@ -2090,7 +2078,7 @@ export default function Home() {
               </div>}
               <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
-        </div>
+        </EngagementCards>
         <section className="panel automation-panel">
           <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Automatic meeting summaries</h3><p>Optional, opt-in workflow</p></div></div></div>
           <label className="toggle-row">
@@ -2207,7 +2195,7 @@ export default function Home() {
         </section>
         <section className="panel recordings-panel" id="my-actions">
           <div className="panel-heading">
-            <div><span className="panel-icon violet"><Check /></span><div><h3>My Actions</h3><p>Track commitments and follow-ups across your meetings.</p></div></div>
+            <div><span className="panel-icon violet"><Check /></span><div><h3>Actions & follow-ups</h3><p>Track commitments and follow-ups across your meetings.</p></div></div>
             <div className="recording-actions">
               <a className="secondary compact" href="/agents">Agents</a>
               <a className="secondary compact" href="/integrations">Integrations</a>
@@ -2590,6 +2578,7 @@ export default function Home() {
             </div>
           </div>
         )}
+        <CommandCenter question={assistantQuestion} onQuestionChange={setAssistantQuestion} onSubmit={askMeetings} disabled={!apiConfigured || featureFlags?.meeting_assistant !== true || assistantBusy || assistantQuestion.trim().length < 3} busy={assistantBusy} />
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
