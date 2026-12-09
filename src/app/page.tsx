@@ -1962,11 +1962,57 @@ export default function Home() {
       <WorkspaceSidebar email={session.user.email || ""} />
       <section className="main-panel" id="top">
         <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
-        {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
-        {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
-        <div className="welcome-row"><div><h2>Good to see you.</h2><p className="muted">Bring a recording or open a meeting already synced from your Android device.</p></div><div className="date-chip"><Clock3 size={15} /> Your private workspace</div></div>
-        <section className="panel automation-panel" id="ask">
-          <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Ask your meetings</h3><p>Grounded answers with links back to the source transcript and audio.</p></div></div><span className="step-label">PHASE 3 / ASK</span></div>
+        <EngagementCards className="content-grid">
+          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
+            <div className="clip-panel" aria-label="Browser recording">
+            <h4>Record with live notes</h4>
+            <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
+            {browserRecording ? (
+              <>
+                <p className="recording-title"><strong>{browserPaused ? "Recording paused" : "Recording in progress"}</strong> · {browserElapsedSeconds.toFixed(1)}s</p>
+                <div className="field"><label htmlFor="browser-live-note">Quick note</label><textarea id="browser-live-note" rows={2} value={browserNoteDraft} onChange={(event) => setBrowserNoteDraft(event.target.value)} placeholder="Decision, question, follow-up…" /></div>
+                <div className="action-row">
+                  <button className="secondary compact" type="button" onClick={addBrowserRecordingNote} disabled={!browserNoteDraft.trim()}>Add note at {browserElapsedSeconds.toFixed(1)}s</button>
+                  <button className="secondary compact" type="button" onClick={pauseResumeBrowserRecording}>{browserPaused ? "Resume" : "Pause"}</button>
+                  <button className="secondary compact" type="button" onClick={stopBrowserRecording}>Stop recording</button>
+                </div>
+              </>
+            ) : (
+              <button className="secondary compact" type="button" onClick={() => void startBrowserRecording()} disabled={busy}>Start browser recording</button>
+            )}
+            {browserNotes.map((note) => <p className="notes-summary" key={note.id}>{note.start_seconds.toFixed(1)}s · {note.body}</p>)}
+          </div>
+          <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" disabled={browserRecording || busy} onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); setBrowserNotes([]); setBrowserNoteDraft(""); }} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
+              <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div><div className="field"><label htmlFor="custom-vocabulary">Custom vocabulary (optional)</label><input id="custom-vocabulary" maxLength={2000} value={customVocabulary} onChange={e => setCustomVocabulary(e.target.value)} placeholder="Names, acronyms, product terms, technical vocabulary…" /><small>Passed as a transcription prompt to improve recognition of domain-specific terms.</small></div>
+              <label className="field"><input type="checkbox" checked={uploadConsent} onChange={e => setUploadConsent(e.target.checked)} /> I agree to upload the original audio from this device to my private Meeting Intelligence workspace for processing by my configured GPU worker. Transcript and meeting metadata will also be stored in the workspace.</label>
+              <button className="primary" disabled={!file || !uploadConsent || busy || !apiConfigured || featureFlags?.shared_gpu_transcription !== true}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
+            </form>
+            {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
+          </section>
+          <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a prior meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
+            <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
+            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
+              {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
+                <strong>Speaker labels</strong>
+                {meeting.speakers.map((speaker) => {
+                  const id = String(speaker.speaker_id || "");
+                  if (!id) return null;
+                  return <div className="action-row" key={id}>
+                    <label className="field" htmlFor={`speaker-label-${id}`}>
+                      <span>{String(speaker.label || id)}</span>
+                      <input id={`speaker-label-${id}`} maxLength={60} value={speakerLabelDrafts[id] || ""} onChange={(event) => setSpeakerLabelDrafts((current) => ({ ...current, [id]: event.target.value }))} />
+                    </label>
+                    <button className="secondary compact" onClick={() => void saveSpeakerLabel(id)} disabled={speakerLabelBusy !== null || !speakerLabelDrafts[id]?.trim()}> {speakerLabelBusy === id ? "Saving…" : "Save name"} </button>
+                    <button className="secondary compact" onClick={() => void resetSpeakerLabel(id)} disabled={speakerLabelBusy !== null}>Reset</button>
+                  </div>;
+                })}
+                <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
+              </div>}
+              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
+          </section>
+        </EngagementCards>
+        <section className="panel automation-panel" id="reports">
+          <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Reports</h3><p>Create evidence-backed answers and reports from your meeting library.</p></div></div></div>
           <form onSubmit={askMeetings}>
             <div className="form-row">
               <div className="field"><label htmlFor="assistant-scope">Search scope</label><select id="assistant-scope" value={assistantScope} onChange={e => setAssistantScope(e.target.value as "library" | "meeting" | "selected")}><option value="library">Meeting library (up to 20 candidates)</option><option value="meeting" disabled={!meeting}>Current meeting</option><option value="selected">Selected meetings — report</option></select></div>
@@ -2029,56 +2075,9 @@ export default function Home() {
             </article>)}</div>}
           </div>}
         </section>
-        <div className="stats-grid"><div className="stat-card"><div className="stat-icon"><FileAudio /></div><span>Audio workflow</span><strong>GPU-ready</strong><small>Private backend processing</small></div><div className="stat-card"><div className="stat-icon"><Users /></div><span>Speaker intelligence</span><strong>Enabled by config</strong><small>Anonymous speaker labels</small></div><div className="stat-card"><div className="stat-icon"><Sparkles /></div><span>Meeting notes</span><strong>On demand</strong><small>Summary, decisions, actions</small></div></div>
-        <EngagementCards className="content-grid">
-          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
-            <div className="clip-panel" aria-label="Browser recording">
-            <h4>Record with live notes</h4>
-            <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
-            {browserRecording ? (
-              <>
-                <p className="recording-title"><strong>{browserPaused ? "Recording paused" : "Recording in progress"}</strong> · {browserElapsedSeconds.toFixed(1)}s</p>
-                <div className="field"><label htmlFor="browser-live-note">Quick note</label><textarea id="browser-live-note" rows={2} value={browserNoteDraft} onChange={(event) => setBrowserNoteDraft(event.target.value)} placeholder="Decision, question, follow-up…" /></div>
-                <div className="action-row">
-                  <button className="secondary compact" type="button" onClick={addBrowserRecordingNote} disabled={!browserNoteDraft.trim()}>Add note at {browserElapsedSeconds.toFixed(1)}s</button>
-                  <button className="secondary compact" type="button" onClick={pauseResumeBrowserRecording}>{browserPaused ? "Resume" : "Pause"}</button>
-                  <button className="secondary compact" type="button" onClick={stopBrowserRecording}>Stop recording</button>
-                </div>
-              </>
-            ) : (
-              <button className="secondary compact" type="button" onClick={() => void startBrowserRecording()} disabled={busy}>Start browser recording</button>
-            )}
-            {browserNotes.map((note) => <p className="notes-summary" key={note.id}>{note.start_seconds.toFixed(1)}s · {note.body}</p>)}
-          </div>
-          <form onSubmit={uploadAudio}><label className="dropzone"><input type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" disabled={browserRecording || busy} onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); setBrowserNotes([]); setBrowserNoteDraft(""); }} /><UploadCloud size={25} /><strong>{file ? file.name : "Choose an audio file"}</strong><span>{file ? `${(file.size / 1024 / 1024).toFixed(1)} MiB · Ready to upload` : "Supported: MP3, WAV, M4A and MP4 · 50 MiB maximum"}</span></label>
-              <div className="form-row"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label>Processing</label><div className="readonly-field"><Activity size={15} /> Shared GPU worker</div></div></div><div className="field"><label htmlFor="custom-vocabulary">Custom vocabulary (optional)</label><input id="custom-vocabulary" maxLength={2000} value={customVocabulary} onChange={e => setCustomVocabulary(e.target.value)} placeholder="Names, acronyms, product terms, technical vocabulary…" /><small>Passed as a transcription prompt to improve recognition of domain-specific terms.</small></div>
-              <label className="field"><input type="checkbox" checked={uploadConsent} onChange={e => setUploadConsent(e.target.checked)} /> I agree to upload the original audio from this device to my private Meeting Intelligence workspace for processing by my configured GPU worker. Transcript and meeting metadata will also be stored in the workspace.</label>
-              <button className="primary" disabled={!file || !uploadConsent || busy || !apiConfigured || featureFlags?.shared_gpu_transcription !== true}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
-            </form>
-            {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
-          </section>
-          <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a prior meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
-            <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
-            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
-              {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
-                <strong>Speaker labels</strong>
-                {meeting.speakers.map((speaker) => {
-                  const id = String(speaker.speaker_id || "");
-                  if (!id) return null;
-                  return <div className="action-row" key={id}>
-                    <label className="field" htmlFor={`speaker-label-${id}`}>
-                      <span>{String(speaker.label || id)}</span>
-                      <input id={`speaker-label-${id}`} maxLength={60} value={speakerLabelDrafts[id] || ""} onChange={(event) => setSpeakerLabelDrafts((current) => ({ ...current, [id]: event.target.value }))} />
-                    </label>
-                    <button className="secondary compact" onClick={() => void saveSpeakerLabel(id)} disabled={speakerLabelBusy !== null || !speakerLabelDrafts[id]?.trim()}> {speakerLabelBusy === id ? "Saving…" : "Save name"} </button>
-                    <button className="secondary compact" onClick={() => void resetSpeakerLabel(id)} disabled={speakerLabelBusy !== null}>Reset</button>
-                  </div>;
-                })}
-                <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
-              </div>}
-              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
-          </section>
-        </EngagementCards>
+        {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
+        {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
+
         <section className="panel automation-panel">
           <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Automatic meeting summaries</h3><p>Optional, opt-in workflow</p></div></div></div>
           <label className="toggle-row">
