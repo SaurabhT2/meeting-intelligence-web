@@ -167,3 +167,16 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .command-nav a{font-size:9px;padding:6px}
 .footer{padding-bottom:80px}
 }
+
+
+/* Minimal intelligence-first landing */
+.home-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:30px 0 24px}
+.home-action-card{min-height:150px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);font:700 22px Manrope,sans-serif;text-decoration:none;box-shadow:0 4px 18px #1c2d4a08;transition:border-color .18s,transform .18s}
+.home-action-card:hover{border-color:#b9cafa;transform:translateY(-2px);color:var(--blue)}
+.stats-grid,.automation-panel{display:none!important}
+.command-center-top{display:none}
+.command-form{align-items:center}
+.command-prompt-icon{display:grid;place-items:center;flex:0 0 24px;color:#687991}
+.command-menu-button{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:#78869a}
+.command-menu-button:hover{background:#f2f5fa;color:var(--blue)}
+@media(max-width:700px){.home-actions{gap:12px;margin:24px 0}.home-action-card{min-height:118px;font-size:19px}.command-center{right:12px;bottom:12px;width:calc(100vw - 24px)}.command-form{gap:5px}.command-form input{font-size:11px}}
