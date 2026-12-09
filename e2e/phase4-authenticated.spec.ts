@@ -45,8 +45,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await signIn(page, request);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "New" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Prior" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "New", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Prior", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Prior meetings" })).toHaveCount(0);
     await expect(page.getByLabel("Meeting ID")).toHaveCount(0);
     await expect(page.getByText("Library overview, search and filters")).toHaveCount(0);
