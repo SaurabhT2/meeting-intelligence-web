@@ -1989,7 +1989,21 @@ export default function Home() {
             </form>
             {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
           </section>
-          <section className="panel lookup-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Open a prior meeting</h3><p>Retrieve a meeting synced from Android or a completed job.</p></div></div><span className="step-label">02 / REVIEW</span></div>
+
+        </EngagementCards>
+
+        {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
+        {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
+
+
+        <section className="panel recordings-panel" id="recordings" aria-label="Prior meetings">
+          <div className="panel-heading">
+            <div><span className="panel-icon violet"><ListMusic /></span><div><h3>Prior meetings</h3><p>Browse recordings, open transcripts, and continue working from previous meetings.</p></div></div>
+            <button className="secondary compact refresh-button" onClick={() => void loadRecordings()} disabled={recordingsLoading}>
+              <RefreshCw size={14} className={recordingsLoading ? "spin" : ""} /> Refresh
+            </button>
+          </div>
+          <section className="prior-meeting-lookup"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Find a meeting</h3></div></div><span className="step-label">02 / REVIEW</span></div>
             <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
             {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
               {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
@@ -2010,88 +2024,6 @@ export default function Home() {
               </div>}
               <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
-        </EngagementCards>
-        <section className="panel automation-panel" id="reports">
-          <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Reports</h3><p>Create evidence-backed answers and reports from your meeting library.</p></div></div></div>
-          <form onSubmit={askMeetings}>
-            <div className="form-row">
-              <div className="field"><label htmlFor="assistant-scope">Search scope</label><select id="assistant-scope" value={assistantScope} onChange={e => setAssistantScope(e.target.value as "library" | "meeting" | "selected")}><option value="library">Meeting library (up to 20 candidates)</option><option value="meeting" disabled={!meeting}>Current meeting</option><option value="selected">Selected meetings — report</option></select></div>
-            </div>
-            {assistantScope === "selected" && <div className="meeting-preview">
-              <div className="meeting-title"><Check size={16} /> Select meetings <span className="meeting-meta">· {selectedReportMeetingIds.length}/20</span></div>
-              <p className="muted">Choose completed meetings to include in the report. Only meetings in your account are available.</p>
-              <div className="recording-list">
-                {recordings.filter(item => item.meeting_id && item.status === "succeeded").map(item => (
-                  <label className="recording-row" key={item.meeting_id}>
-                    <input
-                      type="checkbox"
-                      checked={selectedReportMeetingIds.includes(item.meeting_id!)}
-                      disabled={!selectedReportMeetingIds.includes(item.meeting_id!) && selectedReportMeetingIds.length >= 20}
-                      onChange={event => setSelectedReportMeetingIds(current => event.target.checked
-                        ? [...current, item.meeting_id!]
-                        : current.filter(id => id !== item.meeting_id))}
-                    />
-                    <div className="recording-details"><strong>{item.filename}</strong><small>{new Date(item.created_at).toLocaleDateString()}</small></div>
-                  </label>
-                ))}
-                {recordings.filter(item => item.meeting_id && item.status === "succeeded").length === 0 && <p className="muted">No completed meetings are available yet. Sync or open meetings first.</p>}
-              </div>
-            </div>}
-            <div className="field"><label htmlFor="assistant-question">{assistantScope === "selected" ? "What should the report focus on?" : "What would you like to know?"}</label><textarea id="assistant-question" rows={3} maxLength={3500} value={assistantQuestion} onChange={e => setAssistantQuestion(e.target.value)} placeholder={assistantScope === "selected" ? "Prepare an executive update for the product launch…" : "What decisions did we make about the launch? Who owns the next steps?"} /></div>
-            <button className="primary" type="submit" disabled={!apiConfigured || featureFlags?.meeting_assistant !== true || assistantBusy || assistantQuestion.trim().length < 3 || (assistantScope === "selected" && selectedReportMeetingIds.length === 0)}>{assistantBusy ? <><LoaderCircle className="spin" size={17} /> {assistantScope === "selected" ? "Preparing report…" : "Searching your meetings…"}</> : <><Sparkles size={17} /> {assistantScope === "selected" ? "Generate report" : "Ask meetings"}</>}</button>
-          </form>
-          {assistantError && <div className="notice recording-notice"><CircleAlert size={16} /> {assistantError}</div>}
-          <div className="meeting-preview">
-            <div className="meeting-title"><Check size={16} /> Saved answers <span className="meeting-meta">· {savedAnswers.length}</span></div>
-            {savedAnswersLoading && <p className="muted">Loading saved answers…</p>}
-            {savedAnswersError && <div className="notice recording-notice"><CircleAlert size={16} /> {savedAnswersError}</div>}
-            {!savedAnswersLoading && savedAnswers.length === 0 && <p className="muted">Saved answers will appear here for quick reference.</p>}
-            {savedAnswers.map((item) => (
-              <div className="saved-answer-row" key={item.id}>
-                <div className="saved-answer-main">
-                  <strong>{item.title}</strong>
-                  <p className="muted">{item.question}</p>
-                  <p>{item.answer}</p>
-                  <span className="meeting-meta">{item.confidence} confidence · {new Date(item.created_at).toLocaleDateString()}</span>
-                </div>
-                <button className="secondary compact" type="button" onClick={() => void deleteSavedAnswer(item.id)}>Delete</button>
-              </div>
-            ))}
-          </div>
-          {assistantResult && <div className="meeting-preview">
-            <div className="meeting-title"><Sparkles size={16} /> {assistantResultTitle === "Selected-meeting report" ? "Meeting report" : "Answer"} <span className="meeting-meta">· {assistantResult.confidence} confidence{assistantResult.abstained ? " · insufficient evidence" : ""}{assistantResult.retrieval_mode ? ` · ${assistantResult.retrieval_mode} retrieval` : ""}</span></div>
-            <p>{assistantResult.answer}</p>
-            {assistantResult.unanswered_questions && assistantResult.unanswered_questions.length > 0 && <div className="notice recording-notice"><strong>Unresolved questions</strong><ul>{assistantResult.unanswered_questions.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
-            {assistantResult.contradictions && assistantResult.contradictions.length > 0 && <div className="notice recording-notice"><strong>Potential contradictions</strong><ul>{assistantResult.contradictions.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
-            {assistantResult.citations.length > 0 && <div className="action-row">
-              <button className="secondary compact" type="button" onClick={() => void saveAssistantAnswer()} disabled={assistantSaveBusy || assistantSaved}>
-                {assistantSaveBusy ? "Saving…" : assistantSaved ? "Saved to workspace" : assistantResultTitle === "Selected-meeting report" ? "Save report" : "Save answer"}
-              </button>
-            </div>}
-            {assistantResult.citations.length > 0 && <div className="recording-list">{assistantResult.citations.map((citation, index) => <article className="recording-row" key={citation.evidence_id + index}>
-              <div className="recording-file-icon"><FileText size={17} /></div>
-              <div className="recording-details"><strong>{citation.title}</strong><p>“{citation.quote}”</p><small>{citation.start_seconds === null ? "Transcript evidence" : `Source at ${Math.floor(citation.start_seconds)}s`}</small></div>
-              <div className="recording-actions"><button className="secondary compact" type="button" onClick={() => void openAssistantCitation(citation)}>{citation.start_seconds === null ? "Open transcript" : "Play evidence"}</button></div>
-            </article>)}</div>}
-          </div>}
-        </section>
-        {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
-        {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
-
-        <section className="panel automation-panel">
-          <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Automatic meeting summaries</h3><p>Optional, opt-in workflow</p></div></div></div>
-          <label className="toggle-row">
-            <span><strong>Generate a summary after transcription</strong><small>Generating notes sends transcript text to your configured notes inference endpoint. Its location and retention are controlled by your workspace configuration.</small></span>
-            <input type="checkbox" checked={autoGenerateNotes} disabled={preferencesBusy || featureFlags?.meeting_notes !== true} onChange={(e) => void updateAutoGenerateNotes(e.target.checked)} />
-          </label>
-        </section>
-        <section className="panel recordings-panel" id="recordings">
-          <div className="panel-heading">
-            <div><span className="panel-icon violet"><ListMusic /></span><div><h3>My recordings</h3><p>Track every upload and open its transcript when processing is complete.</p></div></div>
-            <button className="secondary compact refresh-button" onClick={() => void loadRecordings()} disabled={recordingsLoading}>
-              <RefreshCw size={14} className={recordingsLoading ? "spin" : ""} /> Refresh
-            </button>
-          </div>
           <div className="recording-overview">
             <div><strong>{recordings.length}</strong><span>Recordings</span></div>
             <div><strong>{completedCount}</strong><span>Transcripts ready</span></div>
