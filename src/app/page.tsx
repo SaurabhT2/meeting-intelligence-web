@@ -372,6 +372,7 @@ export default function Home() {
   }, [token]);
 
   useEffect(() => {
+    if (!isPrior) return;
     const timer = window.setTimeout(() => void loadSavedAnswers(), 0);
     return () => window.clearTimeout(timer);
   }, [loadSavedAnswers]);
@@ -447,7 +448,7 @@ export default function Home() {
   }, [sessionId]);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !isPrior) return;
     const timer = window.setTimeout(() => void loadRecordings(), 0);
     return () => window.clearTimeout(timer);
   }, [sessionId, loadRecordings]);
@@ -474,13 +475,13 @@ export default function Home() {
   }, [token]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isActions) return;
     const timer = window.setTimeout(() => void loadActions(), 0);
     return () => window.clearTimeout(timer);
-  }, [token, loadActions]);
+  }, [token, isActions, loadActions]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isPrior) return;
     const timer = window.setTimeout(() => {
       void Promise.all([
         apiRequest<MeetingFolder[]>("/api/v1/library/folders", token),
@@ -491,10 +492,10 @@ export default function Home() {
       }).catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, isPrior]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isPrior) return;
     const timer = window.setTimeout(() => {
       void apiRequest<NotesTemplate[]>("/api/v1/notes/templates", token)
         .then((rows) => {
@@ -510,17 +511,17 @@ export default function Home() {
         .catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, isPrior]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isPrior) return;
     const timer = window.setTimeout(() => {
       void apiRequest<MeetingIntelligencePreferences>("/api/v1/library/preferences", token)
         .then((preferences) => setAutoGenerateNotes(preferences.auto_generate_notes))
         .catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, isPrior]);
 
   useEffect(() => {
     if (!browserRecording || browserPaused || browserResumedAtRef.current === null) return;
@@ -537,10 +538,10 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (!token || !hasActiveRecordings) return;
+    if (!token || !isPrior || !hasActiveRecordings) return;
     const timer = window.setInterval(() => void loadRecordings(), 6000);
     return () => window.clearInterval(timer);
-  }, [token, hasActiveRecordings, loadRecordings]);
+  }, [token, isPrior, hasActiveRecordings, loadRecordings]);
 
   const completedCount = recordings.filter((recording) => recording.status === "succeeded").length;
   const activeCount = recordings.filter((recording) =>
@@ -1013,14 +1014,14 @@ export default function Home() {
   }, [syncPendingBrowserNotes]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || (!isNew && !isPrior)) return;
     void syncSavedBrowserNoteJobs(token).catch((syncError) => {
       setError(syncError instanceof Error ? syncError.message : "Saved recording notes could not be synced.");
     });
-  }, [token, syncSavedBrowserNoteJobs]);
+  }, [token, isNew, isPrior, syncSavedBrowserNoteJobs]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || (!isNew && !isPrior)) return;
     recordings.forEach((recording) => {
       if (recording.kind === "job" && recording.status === "succeeded" && recording.meeting_id) {
         void syncPendingBrowserNotes(recording.id, recording.meeting_id, token).catch((syncError) => {
@@ -1028,7 +1029,7 @@ export default function Home() {
         });
       }
     });
-  }, [token, recordings, syncPendingBrowserNotes]);
+  }, [token, isNew, isPrior, recordings, syncPendingBrowserNotes]);
 
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
