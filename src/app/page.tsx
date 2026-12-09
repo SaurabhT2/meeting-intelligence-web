@@ -2024,13 +2024,15 @@ export default function Home() {
               </div>}
               <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
-          <div className="recording-overview">
-            <div><strong>{recordings.length}</strong><span>Recordings</span></div>
-            <div><strong>{completedCount}</strong><span>Transcripts ready</span></div>
-            <div><strong>{activeCount}</strong><span>Processing</span></div>
-            <div><strong>{attentionCount}</strong><span>Needs attention</span></div>
-          </div>
-          <form className="action-row" onSubmit={searchMeetings}>
+          <details className="prior-meeting-tools">
+            <summary>Library overview, search and filters</summary>
+            <div className="recording-overview">
+              <div><strong>{recordings.length}</strong><span>Recordings</span></div>
+              <div><strong>{completedCount}</strong><span>Transcripts ready</span></div>
+              <div><strong>{activeCount}</strong><span>Processing</span></div>
+              <div><strong>{attentionCount}</strong><span>Needs attention</span></div>
+            </div>
+            <form className="prior-search-form" onSubmit={searchMeetings}>
             <div className="field">
               <label htmlFor="global-meeting-search">Search all meetings</label>
               <input
@@ -2073,12 +2075,14 @@ export default function Home() {
               ))}
             </div>
           )}
-          <div className="recording-filters" role="group" aria-label="Filter recordings">
+            </form>
+            <div className="recording-filters" role="group" aria-label="Filter recordings">
             <button className={recordingFilter === "all" ? "selected" : ""} onClick={() => setRecordingFilter("all")}>All</button>
             <button className={recordingFilter === "active" ? "selected" : ""} onClick={() => setRecordingFilter("active")}>Processing</button>
             <button className={recordingFilter === "completed" ? "selected" : ""} onClick={() => setRecordingFilter("completed")}>Completed</button>
-            <button className={recordingFilter === "attention" ? "selected" : ""} onClick={() => setRecordingFilter("attention")}>Needs attention</button>
-          </div>
+              <button className={recordingFilter === "attention" ? "selected" : ""} onClick={() => setRecordingFilter("attention")}>Needs attention</button>
+            </div>
+          </details>
           {recordingsError && <div className="notice recording-notice"><CircleAlert size={16} /> {recordingsError}</div>}
           {recordingsLoading && recordings.length === 0 ? (
             <div className="recordings-empty"><LoaderCircle className="spin" size={19} /> Loading your recordings…</div>
