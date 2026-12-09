@@ -2102,7 +2102,7 @@ export default function Home() {
             <div className="recordings-empty">
               <FileAudio size={22} />
               <strong>{recordings.length === 0 ? "No recordings yet" : "No recordings in this view"}</strong>
-              <span>{recordings.length === 0 ? "Upload an audio file above. It will appear here with its processing status and transcript." : "Try another filter to see your recordings."}</span>
+              <span>{recordings.length === 0 ? "No recordings yet. Start a new meeting to upload an audio file." : "Try another filter to see your recordings."}</span>
             </div>
           ) : (
             <div className="recording-list">
@@ -2126,7 +2126,7 @@ export default function Home() {
                       </div>
                       <p>{sourceLabel} · Added {new Date(recording.created_at).toLocaleString()}</p>
                       {recording.kind === "job" && !recording.progress.terminal && <small>{recording.progress.stage === "processing" ? "Processing · waiting for worker update" : recording.progress.stage === "queued" ? "Queued for processing" : "Upload pending"}{recording.progress.percent !== null ? ` · ${recording.progress.percent}%` : ""} · Updated {new Date(recording.progress.heartbeat_at).toLocaleTimeString()}</small>}
-                      {recording.status === "upload_pending" && <small>The upload did not complete. Choose the file above and upload it again.</small>}
+                      {recording.status === "upload_pending" && <small>The upload did not complete. Open New meeting to retry the upload.</small>}
                       {recording.status === "failed" && <small>{recording.error_code || "Transcription failed. Review the upload and try again."}</small>}
                       {recording.status === "succeeded" && <small>{recording.language ? `Language: ${recording.language}` : "Transcript available"}{recording.requested_model ? ` · Model: ${recording.requested_model}` : ""}</small>}
                     </div>
