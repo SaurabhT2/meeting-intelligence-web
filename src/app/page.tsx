@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, UploadCloud, Users } from "lucide-react";
@@ -33,7 +34,7 @@ import {
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
-import { CommandCenter, EngagementCards, WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
+import { CommandCenter, EngagementCards, WorkflowLaunchCard, WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -119,6 +120,11 @@ function resolveAudioContentType(file: File): string | null {
 }
 
 export default function Home() {
+  const pathname = usePathname();
+  const isHome = pathname === "/";
+  const isNew = pathname === "/new";
+  const isPrior = pathname === "/prior";
+  const isActions = pathname === "/actions";
   const [session, setSession] = useState<Session | null>(null);
   const [featureFlagsState, setFeatureFlagsState] = useState<{ token: string; flags: FeatureFlags | null } | null>(null);
   const [email, setEmail] = useState("");
@@ -366,9 +372,10 @@ export default function Home() {
   }, [token]);
 
   useEffect(() => {
+    if (!isPrior) return;
     const timer = window.setTimeout(() => void loadSavedAnswers(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadSavedAnswers]);
+  }, [isPrior, loadSavedAnswers]);
 
   const loadRecordings = useCallback(async () => {
     if (!supabase || !sessionId) return;
@@ -441,10 +448,10 @@ export default function Home() {
   }, [sessionId]);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !isPrior) return;
     const timer = window.setTimeout(() => void loadRecordings(), 0);
     return () => window.clearTimeout(timer);
-  }, [sessionId, loadRecordings]);
+  }, [sessionId, isPrior, loadRecordings]);
 
   const loadActions = useCallback(async () => {
     if (!token) return;
@@ -468,13 +475,13 @@ export default function Home() {
   }, [token]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isActions) return;
     const timer = window.setTimeout(() => void loadActions(), 0);
     return () => window.clearTimeout(timer);
-  }, [token, loadActions]);
+  }, [token, isActions, loadActions]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isPrior) return;
     const timer = window.setTimeout(() => {
       void Promise.all([
         apiRequest<MeetingFolder[]>("/api/v1/library/folders", token),
@@ -485,10 +492,10 @@ export default function Home() {
       }).catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, isPrior]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isPrior) return;
     const timer = window.setTimeout(() => {
       void apiRequest<NotesTemplate[]>("/api/v1/notes/templates", token)
         .then((rows) => {
@@ -504,17 +511,17 @@ export default function Home() {
         .catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, isPrior]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isPrior) return;
     const timer = window.setTimeout(() => {
       void apiRequest<MeetingIntelligencePreferences>("/api/v1/library/preferences", token)
         .then((preferences) => setAutoGenerateNotes(preferences.auto_generate_notes))
         .catch(() => undefined);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [token]);
+  }, [token, isPrior]);
 
   useEffect(() => {
     if (!browserRecording || browserPaused || browserResumedAtRef.current === null) return;
@@ -531,10 +538,10 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (!token || !hasActiveRecordings) return;
+    if (!token || !isPrior || !hasActiveRecordings) return;
     const timer = window.setInterval(() => void loadRecordings(), 6000);
     return () => window.clearInterval(timer);
-  }, [token, hasActiveRecordings, loadRecordings]);
+  }, [token, isPrior, hasActiveRecordings, loadRecordings]);
 
   const completedCount = recordings.filter((recording) => recording.status === "succeeded").length;
   const activeCount = recordings.filter((recording) =>
@@ -1007,14 +1014,14 @@ export default function Home() {
   }, [syncPendingBrowserNotes]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || (!isNew && !isPrior)) return;
     void syncSavedBrowserNoteJobs(token).catch((syncError) => {
       setError(syncError instanceof Error ? syncError.message : "Saved recording notes could not be synced.");
     });
-  }, [token, syncSavedBrowserNoteJobs]);
+  }, [token, isNew, isPrior, syncSavedBrowserNoteJobs]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || (!isNew && !isPrior)) return;
     recordings.forEach((recording) => {
       if (recording.kind === "job" && recording.status === "succeeded" && recording.meeting_id) {
         void syncPendingBrowserNotes(recording.id, recording.meeting_id, token).catch((syncError) => {
@@ -1022,7 +1029,7 @@ export default function Home() {
         });
       }
     });
-  }, [token, recordings, syncPendingBrowserNotes]);
+  }, [token, isNew, isPrior, recordings, syncPendingBrowserNotes]);
 
   const uploadAudio = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -1962,7 +1969,13 @@ export default function Home() {
       <WorkspaceSidebar email={session.user.email || ""} />
       <section className="main-panel" id="top">
         <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
-        <EngagementCards className="content-grid">
+        {isHome && <section className="home-launch" aria-label="Meeting workflows">
+          <EngagementCards className="home-launch-grid">
+            <WorkflowLaunchCard href="/new" label="New" icon={UploadCloud} />
+            <WorkflowLaunchCard href="/prior" label="Prior" icon={ListMusic} />
+          </EngagementCards>
+        </section>}
+        {isNew && <EngagementCards className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
             <div className="clip-panel" aria-label="Browser recording">
             <h4>Record with live notes</h4>
@@ -1990,12 +2003,13 @@ export default function Home() {
             {job && <div className="job-status"><div className="job-status-head"><span>Transcription job</span><span className={`job-state ${job.status}`}>{job.status.replace("_", " ")}</span></div><code>{job.job_id}</code>{job.error_code && <p className="error-text">{job.error_code}</p>}{(job.status === "upload_pending" || job.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(job.job_id)} disabled={busy}>Cancel job</button>}</div>}
           </section>
 
-        </EngagementCards>
+        </EngagementCards>}
 
-        {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
-        {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
+        {(isNew || isPrior) && !apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
+        {(isNew || isPrior) && error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
 
 
+        {isPrior && (
         <section className="panel recordings-panel" id="recordings" aria-label="Prior meetings">
           <div className="panel-heading">
             <div><span className="panel-icon violet"><ListMusic /></span><div><h3>Prior meetings</h3><p>Browse recordings, open transcripts, and continue working from previous meetings.</p></div></div>
@@ -2089,7 +2103,7 @@ export default function Home() {
             <div className="recordings-empty">
               <FileAudio size={22} />
               <strong>{recordings.length === 0 ? "No recordings yet" : "No recordings in this view"}</strong>
-              <span>{recordings.length === 0 ? "Upload an audio file above. It will appear here with its processing status and transcript." : "Try another filter to see your recordings."}</span>
+              <span>{recordings.length === 0 ? "No recordings yet. Start a new meeting to upload an audio file." : "Try another filter to see your recordings."}</span>
             </div>
           ) : (
             <div className="recording-list">
@@ -2113,7 +2127,7 @@ export default function Home() {
                       </div>
                       <p>{sourceLabel} · Added {new Date(recording.created_at).toLocaleString()}</p>
                       {recording.kind === "job" && !recording.progress.terminal && <small>{recording.progress.stage === "processing" ? "Processing · waiting for worker update" : recording.progress.stage === "queued" ? "Queued for processing" : "Upload pending"}{recording.progress.percent !== null ? ` · ${recording.progress.percent}%` : ""} · Updated {new Date(recording.progress.heartbeat_at).toLocaleTimeString()}</small>}
-                      {recording.status === "upload_pending" && <small>The upload did not complete. Choose the file above and upload it again.</small>}
+                      {recording.status === "upload_pending" && <small>The upload did not complete. Open New meeting to retry the upload.</small>}
                       {recording.status === "failed" && <small>{recording.error_code || "Transcription failed. Review the upload and try again."}</small>}
                       {recording.status === "succeeded" && <small>{recording.language ? `Language: ${recording.language}` : "Transcript available"}{recording.requested_model ? ` · Model: ${recording.requested_model}` : ""}</small>}
                     </div>
@@ -2127,6 +2141,8 @@ export default function Home() {
             </div>
           )}
         </section>
+        )}
+        {isActions && (
         <section className="panel recordings-panel" id="my-actions">
           <div className="panel-heading">
             <div><span className="panel-icon violet"><Check /></span><div><h3>Actions & follow-ups</h3><p>Track commitments and follow-ups across your meetings.</p></div></div>
@@ -2319,6 +2335,8 @@ export default function Home() {
             </div>
           )}
         </section>
+        )}
+        {isPrior && <>
         {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Load original audio</button></div>{audioPlayerUrl && <div className="clip-panel"><audio ref={audioPlayerRef} controls preload="metadata" aria-label="Original meeting audio player" src={audioPlayerUrl} onTimeUpdate={(event) => setPlaybackSeconds(event.currentTarget.currentTime)} onError={() => setClipStatus("The secure audio link may have expired. Load original audio again to refresh it.")} /><p className="muted">Playback position: {playbackSeconds.toFixed(1)} seconds</p></div>}<div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><div className="recording-actions"><span className="step-label">MEETING DETAIL</span><button className="secondary compact" type="button" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Delete meeting</button></div></div>
           <section className="clip-panel" aria-labelledby="meeting-bookmarks-heading">
             <div className="panel-heading"><div><span className="panel-icon"><Clock3 /></span><div><h3 id="meeting-bookmarks-heading">Bookmarks</h3><p>Save the current playback position and jump back to it later.</p></div></div></div>
@@ -2512,6 +2530,7 @@ export default function Home() {
             </div>
           </div>
         )}
+        </>}
         <CommandCenter question={assistantQuestion} onQuestionChange={setAssistantQuestion} onSubmit={askMeetings} disabled={!apiConfigured || featureFlags?.meeting_assistant !== true || assistantBusy || assistantQuestion.trim().length < 3} busy={assistantBusy} />
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>

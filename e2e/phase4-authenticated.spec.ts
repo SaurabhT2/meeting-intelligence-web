@@ -41,6 +41,63 @@ async function signIn(page: Page, request: APIRequestContext) {
 }
 
 test.describe("Authenticated Phase 4 browser acceptance", () => {
+  test("Home is only a New/Prior launch surface and Command Center stays in mobile flow", async ({ page, request }) => {
+    await signIn(page, request);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const homeRequests: string[] = [];
+    page.on("request", (request) => {
+      if (/\/api\/v1\/(library|assistant|workflows|notes\/templates)|\/rest\/v1\/(transcription_jobs|meetings)/.test(request.url())) homeRequests.push(request.url());
+    });
+    await page.goto("/");
+    await page.waitForTimeout(500);
+    expect(homeRequests, "Home must not preload meeting-library or workflow data").toEqual([]);
+    await expect(page.getByRole("link", { name: "New", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Prior", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Prior meetings" })).toHaveCount(0);
+    await expect(page.getByLabel("Meeting ID")).toHaveCount(0);
+    await expect(page.getByText("Library overview, search and filters")).toHaveCount(0);
+    const commandCenter = page.locator(".command-center");
+    await expect(commandCenter).toBeVisible();
+    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+    const homeCards = page.locator(".home-launch-card");
+    expect(await homeCards.count()).toBe(2);
+    const cardText = await homeCards.allTextContents();
+    expect(cardText.map((value) => value.trim())).toEqual(["New", "Prior"]);
+    expect(await page.locator(".home-launch-grid").evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.split(" ").length,
+    )).toBe(2);
+    const cardBounds = await homeCards.evaluateAll((elements) => elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, bottom: rect.bottom };
+    }));
+    expect(cardBounds[1].left).toBeGreaterThan(cardBounds[0].left);
+    const commandCenterBounds = await commandCenter.boundingBox();
+    expect(commandCenterBounds).not.toBeNull();
+    expect(commandCenterBounds!.y - cardBounds[0].bottom).toBeGreaterThan(100);
+
+    await page.getByRole("link", { name: "New", exact: true }).click();
+    await expect(page).toHaveURL(/new$/);
+    await expect(page.locator(".command-center")).toBeVisible();
+    await expect(page.locator(".command-center")).toHaveCount(1);
+    await page.goto("/");
+    await page.locator(".home-launch-card[href=\"/prior\"]").click();
+    await expect(page).toHaveURL(/prior$/);
+    await expect(page.getByRole("region", { name: "Prior meetings" })).toBeVisible();
+    await expect(page.locator(".command-center")).toBeVisible();
+    await expect(page.locator(".command-center")).toHaveCount(1);
+    await expect(page.getByLabel("Meeting ID")).toBeVisible();
+    const disclosure = page.locator("details.prior-meeting-tools");
+    await expect(disclosure).not.toHaveAttribute("open", "");
+    await page.getByText("Library overview, search and filters").click();
+    await expect(disclosure).toHaveAttribute("open", "");
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.locator(".recording-overview").evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(2);
+    expect(await page.locator(".prior-search-form .form-row").first().evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(1);
+    await expect(page.locator(".recording-filters")).toHaveCSS("overflow-x", "auto");
+  });
+
   test("Executive Memory loads owner-scoped data and retention controls", async ({ page, request }) => {
     await signIn(page, request);
     const entitiesResponse = page.waitForResponse(
@@ -181,7 +238,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
         created_at: "2026-11-15T10:00:00Z"
       }]) });
     });
-    await page.goto("/");
+    await page.goto("/prior");
     await page.getByText("Library overview, search and filters").click();
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-01");
@@ -203,7 +260,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       requestCount += 1;
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
-    await page.goto("/");
+    await page.goto("/prior");
     await page.getByText("Library overview, search and filters").click();
     await page.getByLabel("Search all meetings").fill("launch");
     await page.getByLabel("From", { exact: true }).fill("2026-11-30");
@@ -296,7 +353,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       }
       await route.continue();
     });
-    await page.goto("/");
+    await page.goto("/prior");
     await expect(page.getByRole("heading", { level: 1, name: "Meeting intelligence" })).toBeVisible();
     await page.getByLabel("Meeting ID").fill(meetingId);
     await page.getByRole("button", { name: "Find meeting" }).click();
