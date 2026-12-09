@@ -59,13 +59,29 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     const commandCenter = page.locator(".command-center");
     await expect(commandCenter).toBeVisible();
     expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
-    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
     await page.setViewportSize({ width: 1280, height: 900 });
     expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
     const homeCards = page.locator(".home-launch-card");
     expect(await homeCards.count()).toBe(2);
     const cardText = await homeCards.allTextContents();
     expect(cardText.map((value) => value.trim())).toEqual(["New", "Prior"]);
+    expect(await page.locator(".home-launch-grid").evaluate((element) =>
+      getComputedStyle(element).gridTemplateColumns.split(" ").length,
+    )).toBe(2);
+    const cardBounds = await homeCards.evaluateAll((elements) => elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, bottom: rect.bottom };
+    }));
+    expect(cardBounds[1].left).toBeGreaterThan(cardBounds[0].left);
+    const commandCenterBounds = await commandCenter.boundingBox();
+    expect(commandCenterBounds).not.toBeNull();
+    expect(commandCenterBounds!.y - cardBounds[0].bottom).toBeGreaterThan(100);
+
+    await page.getByRole("link", { name: "New", exact: true }).click();
+    await expect(page).toHaveURL(/new$/);
+    await expect(page.locator(".command-center")).toBeVisible();
+    await expect(page.locator(".command-center")).toHaveCount(1);
+    await page.goto("/");
     await page.getByRole("link", { name: "Prior" }).click();
     await expect(page).toHaveURL(/prior$/);
     await expect(page.getByRole("region", { name: "Prior meetings" })).toBeVisible();
