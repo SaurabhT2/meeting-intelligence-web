@@ -2075,7 +2075,6 @@ export default function Home() {
               ))}
             </div>
           )}
-            </form>
             <div className="recording-filters" role="group" aria-label="Filter recordings">
             <button className={recordingFilter === "all" ? "selected" : ""} onClick={() => setRecordingFilter("all")}>All</button>
             <button className={recordingFilter === "active" ? "selected" : ""} onClick={() => setRecordingFilter("active")}>Processing</button>
