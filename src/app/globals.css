@@ -138,3 +138,32 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 
 
 .timestamp-note-link{border:0;background:transparent;padding:0;color:#315f9b;font:inherit;text-align:left;text-decoration:underline;text-decoration-color:#a9bfdc;text-underline-offset:2px;cursor:pointer}.timestamp-note-link span{white-space:nowrap;font-variant-numeric:tabular-nums;color:#6b7c91;font-size:10px;margin-left:4px}.timestamp-note-link:focus-visible{outline:2px solid #315f9b;outline-offset:2px;border-radius:3px}
+
+/* Intelligence-first workspace shell */
+.engagement-cards{align-items:start}
+.header-link{display:inline-flex;align-items:center;gap:7px;color:#52647d;text-decoration:none;font-size:11px;font-weight:700;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.header-link:hover{color:var(--blue);border-color:#cbd8f6}
+.mobile-nav-toggle,.mobile-nav-backdrop{display:none}
+.command-center{position:fixed;z-index:30;right:24px;bottom:18px;width:min(510px,calc(100vw - 32px));padding:11px 13px;background:#fff;border:1px solid #dfe6f1;border-radius:13px;box-shadow:0 12px 36px #1c2d4a20}
+.command-center-top{display:flex;align-items:center;justify-content:space-between;color:#43536b;font-size:11px;font-weight:700}
+.command-center-top>span{display:flex;align-items:center;gap:7px}
+.command-nav{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0}
+.command-nav a{font-size:10px;color:#536987;text-decoration:none;padding:6px 8px;border-radius:7px;background:#f5f7fb}
+.command-form{display:flex;gap:8px;margin-top:7px}
+.command-form input{min-width:0;flex:1;height:38px;font-size:12px}
+.command-form button{height:38px;flex:0 0 auto}
+@media(max-width:700px){
+.sidebar{position:fixed;z-index:42;inset:0 auto 0 0;width:min(300px,84vw);height:100dvh;min-height:100dvh;transform:translateX(-105%);transition:transform .2s ease;box-shadow:12px 0 35px #17243a18}
+.sidebar.sidebar-open{transform:translateX(0)}
+.sidebar-open .workspace-label{display:block}
+.sidebar-open .nav-item,.sidebar-open .sidebar-bottom{display:flex}
+.mobile-nav-toggle{display:grid;place-items:center;position:fixed;z-index:45;top:14px;left:12px;width:38px;height:38px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#40516b;box-shadow:0 3px 12px #17243a12}
+.mobile-nav-backdrop{display:block;position:fixed;z-index:41;inset:0;border:0;background:#14203366}
+.topbar{padding-left:44px}
+.header-link{padding:8px;font-size:0}
+.header-link svg{width:17px;height:17px}
+.command-center{right:10px;bottom:10px;width:calc(100vw - 20px)}
+.command-nav{gap:5px}
+.command-nav a{font-size:9px;padding:6px}
+.footer{padding-bottom:80px}
+}
