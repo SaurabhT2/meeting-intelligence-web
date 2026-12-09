@@ -44,7 +44,13 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
   test("Home is only a New/Prior launch surface and Command Center stays in mobile flow", async ({ page, request }) => {
     await signIn(page, request);
     await page.setViewportSize({ width: 390, height: 844 });
+    const homeRequests: string[] = [];
+    page.on("request", (request) => {
+      if (/\/api\/v1\/(library|assistant|workflows|notes\/templates)|\/rest\/v1\/(transcription_jobs|meetings)/.test(request.url())) homeRequests.push(request.url());
+    });
     await page.goto("/");
+    await page.waitForTimeout(500);
+    expect(homeRequests, "Home must not preload meeting-library or workflow data").toEqual([]);
     await expect(page.getByRole("link", { name: "New", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Prior", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Prior meetings" })).toHaveCount(0);
@@ -53,11 +59,25 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     const commandCenter = page.locator(".command-center");
     await expect(commandCenter).toBeVisible();
     expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+    const homeCards = page.locator(".home-launch-card");
+    expect(await homeCards.count()).toBe(2);
+    const cardText = await homeCards.allTextContents();
+    expect(cardText.map((value) => value.trim())).toEqual(["New", "Prior"]);
     await page.getByRole("link", { name: "Prior" }).click();
     await expect(page).toHaveURL(/prior$/);
     await expect(page.getByRole("region", { name: "Prior meetings" })).toBeVisible();
     await expect(page.getByLabel("Meeting ID")).toBeVisible();
-    await expect(page.getByText("Library overview, search and filters")).toBeVisible();
+    const disclosure = page.locator("details.prior-meeting-tools");
+    await expect(disclosure).not.toHaveAttribute("open", "");
+    await page.getByText("Library overview, search and filters").click();
+    await expect(disclosure).toHaveAttribute("open", "");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".recording-overview")).toHaveCSS("grid-template-columns", /repeat\(2/);
+    await expect(page.locator(".prior-search-form .form-row").first()).toHaveCSS("grid-template-columns", /minmax\(0px, 1fr\)/);
+    await expect(page.locator(".recording-filters")).toHaveCSS("overflow-x", "auto");
   });
 
   test("Executive Memory loads owner-scoped data and retention controls", async ({ page, request }) => {
