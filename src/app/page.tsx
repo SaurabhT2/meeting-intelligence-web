@@ -375,7 +375,7 @@ export default function Home() {
     if (!isPrior) return;
     const timer = window.setTimeout(() => void loadSavedAnswers(), 0);
     return () => window.clearTimeout(timer);
-  }, [loadSavedAnswers]);
+  }, [isPrior, loadSavedAnswers]);
 
   const loadRecordings = useCallback(async () => {
     if (!supabase || !sessionId) return;
@@ -451,7 +451,7 @@ export default function Home() {
     if (!sessionId || !isPrior) return;
     const timer = window.setTimeout(() => void loadRecordings(), 0);
     return () => window.clearTimeout(timer);
-  }, [sessionId, loadRecordings]);
+  }, [sessionId, isPrior, loadRecordings]);
 
   const loadActions = useCallback(async () => {
     if (!token) return;
