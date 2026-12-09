@@ -33,6 +33,7 @@ import {
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
+import { WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -1958,22 +1959,9 @@ export default function Home() {
 
   return (
     <main className="app-shell">
-      <aside className="sidebar">
-        <div className="side-brand"><div className="brand-mark small"><FileAudio size={19} /></div><span>Meeting workspace</span></div>
-        <div className="workspace-label">WORKSPACE</div>
-        <a className="nav-item active" href="#top"><Activity size={17} /> Overview</a>
-        <a className="nav-item" href="#recordings"><ListMusic size={17} /> My recordings</a>
-        <a className="nav-item" href="#upload"><Headphones size={17} /> Transcribe</a>
-        <a className="nav-item" href="#ask"><Sparkles size={17} /> Ask meetings</a>
-        <a className="nav-item" href="/commitments"><Check size={17} /> Commitment ledger</a>
-        <a className="nav-item" href="/memory"><BrainCircuit size={17} /> Executive memory</a>
-        <a className="nav-item" href="/delivery"><Clock3 size={17} /> Promise to delivery</a>
-        <Link className="nav-item" href="/locations"><MapPin size={17} /> Location intelligence</Link>
-        <Link className="nav-item" href="/privacy"><ShieldCheck size={17} /> Privacy centre</Link>
-        <div className="sidebar-bottom"><div className="secure-label"><ShieldCheck size={15} /> Private workspace</div><div className="user-row"><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div><div className="user-meta"><strong>{session.user.email}</strong><span>Personal account</span></div><button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={16} /></button></div></div>
-      </aside>
+      <WorkspaceSidebar email={session.user.email || ""} />
       <section className="main-panel" id="top">
-        <header className="topbar"><div><p className="eyebrow">YOUR WORKSPACE</p><h1>Meeting intelligence</h1></div><div className="topbar-right"><span className="status-pill"><span /> Backend {apiConfigured ? "configured" : "not configured"}</span><div className="avatar">{session.user.email?.[0]?.toUpperCase() || "U"}</div></div></header>
+        <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
         {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
         {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
         <div className="welcome-row"><div><h2>Good to see you.</h2><p className="muted">Bring a recording or open a meeting already synced from your Android device.</p></div><div className="date-chip"><Clock3 size={15} /> Your private workspace</div></div>
