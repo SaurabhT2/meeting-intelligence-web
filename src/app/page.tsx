@@ -34,7 +34,7 @@ import {
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
-import { CommandCenter, EngagementCards, WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
+import { CommandCenter, EngagementCards, WorkflowLaunchCard, WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -1971,8 +1971,8 @@ export default function Home() {
         <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
         {isHome && <section className="home-launch" aria-label="Meeting workflows">
           <EngagementCards className="home-launch-grid">
-            <Link className="home-launch-card" href="/new"><span>New</span><UploadCloud size={24} aria-hidden="true" /></Link>
-            <Link className="home-launch-card" href="/prior"><span>Prior</span><ListMusic size={24} aria-hidden="true" /></Link>
+            <WorkflowLaunchCard href="/new" label="New" icon={UploadCloud} />
+            <WorkflowLaunchCard href="/prior" label="Prior" icon={ListMusic} />
           </EngagementCards>
         </section>}
         {isNew && <EngagementCards className="content-grid">
