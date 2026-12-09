@@ -2003,6 +2003,27 @@ export default function Home() {
               <RefreshCw size={14} className={recordingsLoading ? "spin" : ""} /> Refresh
             </button>
           </div>
+          <section className="prior-meeting-lookup"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Find a meeting</h3></div></div><span className="step-label">02 / REVIEW</span></div>
+            <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
+            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
+              {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
+                <strong>Speaker labels</strong>
+                {meeting.speakers.map((speaker) => {
+                  const id = String(speaker.speaker_id || "");
+                  if (!id) return null;
+                  return <div className="action-row" key={id}>
+                    <label className="field" htmlFor={`speaker-label-${id}`}>
+                      <span>{String(speaker.label || id)}</span>
+                      <input id={`speaker-label-${id}`} maxLength={60} value={speakerLabelDrafts[id] || ""} onChange={(event) => setSpeakerLabelDrafts((current) => ({ ...current, [id]: event.target.value }))} />
+                    </label>
+                    <button className="secondary compact" onClick={() => void saveSpeakerLabel(id)} disabled={speakerLabelBusy !== null || !speakerLabelDrafts[id]?.trim()}> {speakerLabelBusy === id ? "Saving…" : "Save name"} </button>
+                    <button className="secondary compact" onClick={() => void resetSpeakerLabel(id)} disabled={speakerLabelBusy !== null}>Reset</button>
+                  </div>;
+                })}
+                <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
+              </div>}
+              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
+          </section>
           <div className="recording-overview">
             <div><strong>{recordings.length}</strong><span>Recordings</span></div>
             <div><strong>{completedCount}</strong><span>Transcripts ready</span></div>
