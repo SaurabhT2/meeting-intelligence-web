@@ -1964,7 +1964,7 @@ export default function Home() {
         <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
         {!apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
         {error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
-        <div className="welcome-row"><div><h2>Good to see you.</h2><p className="muted">Bring a recording or open a meeting already synced from your Android device.</p></div><div className="date-chip"><Clock3 size={15} /> Your private workspace</div></div>
+        <section className="home-actions" aria-label="Meeting workspace"><a className="home-action-card" href="#upload">New</a><a className="home-action-card" href="#recordings">Prior</a></section>
         <section className="panel automation-panel" id="ask">
           <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>Ask your meetings</h3><p>Grounded answers with links back to the source transcript and audio.</p></div></div><span className="step-label">PHASE 3 / ASK</span></div>
           <form onSubmit={askMeetings}>
