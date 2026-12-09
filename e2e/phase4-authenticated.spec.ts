@@ -85,6 +85,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByRole("link", { name: "Prior" }).click();
     await expect(page).toHaveURL(/prior$/);
     await expect(page.getByRole("region", { name: "Prior meetings" })).toBeVisible();
+    await expect(page.locator(".command-center")).toBeVisible();
+    await expect(page.locator(".command-center")).toHaveCount(1);
     await expect(page.getByLabel("Meeting ID")).toBeVisible();
     const disclosure = page.locator("details.prior-meeting-tools");
     await expect(disclosure).not.toHaveAttribute("open", "");
