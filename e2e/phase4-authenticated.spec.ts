@@ -75,8 +75,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByText("Library overview, search and filters").click();
     await expect(disclosure).toHaveAttribute("open", "");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator(".recording-overview")).toHaveCSS("grid-template-columns", /repeat\(2/);
-    await expect(page.locator(".prior-search-form .form-row").first()).toHaveCSS("grid-template-columns", /minmax\(0px, 1fr\)/);
+    expect(await page.locator(".recording-overview").evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(2);
+    expect(await page.locator(".prior-search-form .form-row").first().evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(1);
     await expect(page.locator(".recording-filters")).toHaveCSS("overflow-x", "auto");
   });
 
