@@ -25,8 +25,8 @@ export function WorkspaceSidebar({ email }: WorkspaceSidebarProps) {
 }
 
 type WorkspaceHeaderProps = { email: string; apiConfigured: boolean };
-export function WorkspaceHeader({ email, apiConfigured }: WorkspaceHeaderProps) {
-  return <header className="topbar"><div><p className="eyebrow">YOUR WORKSPACE</p><h1>Meeting intelligence</h1></div><div className="topbar-right"><Link className="header-link" href="/integrations"><Plug size={15} /> Integrations</Link><span className="status-pill"><span /> Backend {apiConfigured ? "configured" : "not configured"}</span><div className="avatar">{email?.[0]?.toUpperCase() || "U"}</div></div></header>;
+export function WorkspaceHeader({ email }: WorkspaceHeaderProps) {
+  return <header className="topbar"><div><h1>Meeting workspace</h1></div><div className="topbar-right"><div className="avatar">{email?.[0]?.toUpperCase() || "U"}</div></div></header>;
 }
 
 type EngagementCardsProps = { children: React.ReactNode; className?: string };
@@ -38,7 +38,7 @@ type CommandCenterProps = { question: string; onQuestionChange: (value: string) 
 export function CommandCenter({ question, onQuestionChange, onSubmit, disabled, busy }: CommandCenterProps) {
   const [expanded, setExpanded] = useState(false);
   return <aside className={"command-center " + (expanded ? "command-center-expanded" : "")} aria-label="Workspace command center">
-    {expanded && <nav className="command-nav" aria-label="Quick navigation"><a href="#upload">New</a><a href="#recordings">Prior</a><a href="#ask">Ask meetings</a><a href="#my-actions">Actions</a><Link href="/integrations">Integrations</Link><Link href="/privacy">Settings</Link></nav>}
+    {expanded && <nav className="command-nav" aria-label="Quick navigation"><a href="#upload">New</a><a href="#recordings">Prior</a><a href="#my-actions">Actions</a><Link href="/integrations">Integrations</Link><Link href="/privacy">Settings</Link></nav>}
     <form className="command-form" onSubmit={onSubmit}><span className="command-prompt-icon"><Sparkles size={16} /></span><input aria-label="Ask a question about your meetings" value={question} onChange={event => onQuestionChange(event.target.value)} placeholder="Ask anything about your meetings…" /><button type="button" className="command-menu-button" aria-label={expanded ? "Close navigation" : "Open navigation"} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? <X size={18} /> : <Menu size={18} />}</button><button className="primary compact" type="submit" disabled={disabled}>{busy ? "Thinking…" : "Ask"}</button></form>
   </aside>;
 }
