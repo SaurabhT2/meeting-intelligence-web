@@ -82,7 +82,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.locator(".command-center")).toBeVisible();
     await expect(page.locator(".command-center")).toHaveCount(1);
     await page.goto("/");
-    await page.getByRole("link", { name: "Prior" }).click();
+    await page.locator(".home-launch-card[href=\"/prior\"]").click();
     await expect(page).toHaveURL(/prior$/);
     await expect(page.getByRole("region", { name: "Prior meetings" })).toBeVisible();
     await expect(page.locator(".command-center")).toBeVisible();
