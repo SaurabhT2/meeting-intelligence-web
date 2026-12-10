@@ -35,6 +35,7 @@ import {
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
 import { EngagementCards, WorkflowLaunchCard, WorkspaceHeader } from "@/app/components/WorkspaceShell";
+import HomeIntelligence from "@/app/components/HomeIntelligence";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -1983,11 +1984,12 @@ export default function Home() {
         <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
         {isNew && <nav className="page-shortcuts" aria-label="Workspace shortcuts"><Link href="/" className="page-shortcut-card"><Activity size={18}/><span>Home</span></Link><Link href="/prior" className="page-shortcut-card"><ListMusic size={18}/><span>Prior</span></Link></nav>}
         {isPrior && <nav className="page-shortcuts" aria-label="Workspace shortcuts"><Link href="/" className="page-shortcut-card"><Activity size={18}/><span>Home</span></Link><Link href="/new" className="page-shortcut-card"><UploadCloud size={18}/><span>New meeting</span></Link></nav>}
-        {isHome && <section className="home-launch" aria-label="Meeting workflows">
-          <EngagementCards className="home-launch-grid">
-            <WorkflowLaunchCard href="/new" label="New" icon={UploadCloud} />
-            <WorkflowLaunchCard href="/prior" label="Prior" icon={ListMusic} />
-          </EngagementCards>
+        {isHome && <section className="home-dashboard" aria-label="Workspace home">
+          <div className="home-quick-actions">
+            <Link href="/new" className="home-quick-action"><span className="home-quick-icon"><UploadCloud size={18}/></span><span><strong>New meeting</strong><small>Record or upload audio</small></span><ChevronRight size={17}/></Link>
+            <Link href="/prior" className="home-quick-action"><span className="home-quick-icon"><ListMusic size={18}/></span><span><strong>Prior meetings</strong><small>Browse your meeting library</small></span><ChevronRight size={17}/></Link>
+          </div>
+          {token && <HomeIntelligence token={token} />}
         </section>}
         {isNew && <EngagementCards className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading capture-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Record live or upload audio for transcription in your private workspace.</p></div></div><button type="button" className="capture-icon-button capture-heading-settings" title="Capture settings" aria-label="Capture settings" aria-expanded={captureSettingsOpen} onClick={() => setCaptureSettingsOpen(value => !value)}>{captureSettingsOpen ? <X size={19}/> : <Settings2 size={20}/>}</button>{captureSettingsOpen && <div className="capture-settings-popover capture-heading-popover"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label htmlFor="processing-route">Transcription method</label><select id="processing-route" value="shared_gpu" disabled><option value="shared_gpu">Shared GPU worker (cloud)</option><option value="local" disabled>Local GPU agent (offline)</option></select><small>Local transcription is unavailable while the local GPU agent is offline.</small></div><p className="capture-settings-note">Custom vocabulary is managed in <Link href="/profile">Profile settings</Link>.</p></div>}</div>
