@@ -381,3 +381,13 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
   .workspace-route-content .main-panel{width:100%;max-width:1596px;margin:0 auto;}
   .global-command-center{width:calc(100% - 2 * clamp(18px,3vw,48px));max-width:1500px;margin:22px auto 12px;}
 }
+
+
+/* Final shared alignment: command center follows the same inner content width as every route. */
+@media(min-width:761px){
+  .workspace-route-content .main-panel{width:100%;max-width:1500px;margin:0 auto;}
+  .global-command-center{box-sizing:border-box;width:calc(100% - 2 * clamp(18px,3vw,48px));max-width:calc(1500px - 2 * clamp(18px,3vw,48px));margin:22px auto 12px;}
+}
+@media(max-width:760px){
+  .global-command-center{box-sizing:border-box;width:calc(100% - 24px);max-width:none;margin:18px 12px 10px;}
+}
