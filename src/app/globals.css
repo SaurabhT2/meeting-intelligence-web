@@ -247,3 +247,15 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .capture-settings-popover select,.capture-settings-popover input{width:100%}
 .command-center{width:min(100%,760px);margin-left:auto;margin-right:auto}
 @media(max-width:700px){.capture-toolbar{margin:10px 0 14px}.capture-settings-popover{right:0}.content-grid{width:100%}}
+
+
+.profile-settings-page{max-width:900px;margin:0 auto;padding:38px clamp(18px,4vw,48px)}
+.profile-settings-page>header{margin:28px 0}
+.profile-settings-page>header h1{margin:8px 0;font-size:30px}
+.profile-settings-page>header p{color:var(--muted)}
+.profile-back{display:inline-flex;align-items:center;gap:8px;color:var(--muted);text-decoration:none;font-size:13px}
+.profile-settings-panel{max-width:760px}
+.profile-settings-panel .field textarea{width:100%;resize:vertical}
+.capture-settings-note{margin:0;color:var(--muted);font-size:12px}
+.capture-settings-note a{color:var(--blue);font-weight:650}
+.profile-settings-panel .success-text,.profile-settings-panel .error-text{display:flex;align-items:center;gap:7px}
