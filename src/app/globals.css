@@ -374,3 +374,10 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .workspace-global-nav.command-navigation-menu{position:absolute;z-index:60;top:auto;right:14px;bottom:calc(100% + 8px);width:min(680px,calc(100% - 28px));padding:18px;display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 55px #17243b24}
 .workspace-global-nav.command-navigation-menu.is-open{display:grid}
 @media(max-width:700px){.workspace-global-nav.command-navigation-menu{right:0;bottom:calc(100% + 8px);width:100%;grid-template-columns:1fr;max-height:65vh;overflow-y:auto}}
+
+
+/* Align the route content and global command center to one shared desktop column. */
+@media(min-width:761px){
+  .workspace-route-content .main-panel{width:100%;max-width:1596px;margin:0 auto;}
+  .global-command-center{width:calc(100% - 2 * clamp(18px,3vw,48px));max-width:1500px;margin:22px auto 12px;}
+}
