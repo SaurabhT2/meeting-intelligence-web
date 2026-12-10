@@ -77,8 +77,8 @@ export default function WorkspaceFrame({ children }: { children: React.ReactNode
       <Link href="/" className="workspace-brand"><span><FileAudio size={18}/></span><strong>Meeting intelligence</strong></Link>
       <div className="workspace-global-user"><span className="workspace-online"><i/> Backend {apiConfigured ? "configured" : "not configured"}</span><span className="workspace-email">{email}</span><button type="button" aria-label="Sign out" onClick={() => void supabase?.auth.signOut()}><LogOut size={16}/></button></div>
     </header>
-    <div className="workspace-route-content">{children}</div>
-    <aside className="command-center global-command-center" aria-label="Workspace command center">
+    <div className="workspace-main-shell">
+      <aside className="command-center global-command-center" aria-label="Workspace command center">
       <div className="command-center-top"><span><Sparkles size={15}/> Ask your workspace</span><button type="button" className="command-menu-trigger" aria-label={menuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={menuOpen} aria-controls="workspace-navigation-menu" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X size={18}/> : <Menu size={18}/>}</button></div>
       <nav id="workspace-navigation-menu" className={`workspace-global-nav command-navigation-menu ${menuOpen ? "is-open" : ""}`} aria-label="Workspace navigation" aria-hidden={!menuOpen}>
         <section><h3>Workspace</h3>{navigation.filter(item => ["/","/new","/prior"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""} onClick={() => setMenuOpen(false)}><Icon size={17}/><span>{label}</span></Link>)}</section>
@@ -88,7 +88,9 @@ export default function WorkspaceFrame({ children }: { children: React.ReactNode
       <form className="command-form" onSubmit={ask}><input aria-label="Ask a question about your meetings" value={question} onChange={e => {setQuestion(e.target.value);setError("");}} placeholder="Ask anything about your meetings…" /><button className="primary compact" type="submit" disabled={busy || question.trim().length < 3}>{busy ? <LoaderCircle className="spin" size={16}/> : "Ask"}</button></form>
       {error && <p className="command-error" role="alert">{error}</p>}
       {answer && <div className="global-command-answer"><strong>Workspace answer</strong><p>{answer}</p></div>}
-    </aside>
+      </aside>
+      <div className="workspace-route-content">{children}</div>
+    </div>
     <footer className="workspace-global-footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
   </div>;
 }
