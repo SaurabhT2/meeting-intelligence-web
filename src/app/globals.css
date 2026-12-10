@@ -269,3 +269,16 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 
 /* Keep the workspace assistant aligned with the full content column */
 .command-center{width:100%;max-width:none;margin:24px 0 12px}
+
+
+/* Capture methods share one row; controls remain compact */
+.capture-methods-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch;margin-top:14px}
+.capture-methods-grid>.clip-panel{margin:0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+.capture-upload-method{min-width:0;display:flex;flex-direction:column;gap:12px}
+.capture-upload-method .capture-toolbar{margin:0}
+.capture-upload-method>.field{margin-top:auto}
+.capture-upload-method>.primary{width:100%}
+.capture-upload-method .capture-settings-wrap{margin-left:auto}
+.capture-upload-method .capture-file-name{max-width:calc(100% - 60px)}
+.command-center{display:block;box-sizing:border-box;width:100%;max-width:100%;margin:24px 0 12px}
+@media(max-width:760px){.capture-methods-grid{grid-template-columns:minmax(0,1fr)}.capture-methods-grid>.clip-panel{min-height:0}}
