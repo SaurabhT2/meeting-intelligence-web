@@ -450,10 +450,17 @@ export default function Home() {
   }, [sessionId]);
 
   useEffect(() => {
-    if (!sessionId || !isPrior) return;
+    if (!sessionId || (!isPrior && !isNew)) return;
     const timer = window.setTimeout(() => void loadRecordings(), 0);
     return () => window.clearTimeout(timer);
-  }, [sessionId, isPrior, loadRecordings]);
+  }, [sessionId, isPrior, isNew, loadRecordings]);
+
+  // On the New Recording page, restore the latest completed transcript after refresh/navigation.
+  useEffect(() => {
+    if (!isNew || !token || recordingsLoading || meeting || recordings.length === 0) return;
+    const latestCompleted = recordings.find((item) => item.status === "succeeded" && item.meeting_id);
+    if (latestCompleted?.meeting_id) void loadMeeting(latestCompleted.meeting_id);
+  }, [isNew, token, recordingsLoading, recordings, meeting, loadMeeting]);
 
   const loadActions = useCallback(async () => {
     if (!token) return;
@@ -746,8 +753,10 @@ export default function Home() {
   const viewTranscript = async (id: string) => {
     await loadMeeting(id);
     window.setTimeout(() => {
-      document.getElementById("transcript-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 150);
+      const target = document.getElementById("transcript-detail");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      else setError("The meeting loaded, but its transcript panel could not be displayed. Refresh Prior meetings and try again.");
+    }, 300);
   };
 
   const sendMagicLink = async (event: React.FormEvent) => {
@@ -903,11 +912,11 @@ export default function Home() {
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) browserChunksRef.current.push(event.data);
       };
-      recorder.onerror = () => setError("The browser microphone recording failed. Check microphone permission and try again.");
+      recorder.onerror = () => setError("The microphone recording failed. Check microphone permission and try again.");
       recorder.onstop = async () => {
         try {
           const captured = new Blob(browserChunksRef.current, { type: recorder.mimeType || "audio/webm" });
-          if (captured.size === 0) throw new Error("The browser did not capture any audio.");
+          if (captured.size === 0) throw new Error("No audio was captured from the microphone.");
           const context = new AudioContext();
           try {
             const decoded = await context.decodeAudioData(await captured.arrayBuffer());
@@ -918,9 +927,9 @@ export default function Home() {
             }
             const wav = encodeMonoWav(mono, decoded.sampleRate);
             if (wav.size > MAX_AUDIO_BYTES) throw new Error("This browser recording exceeds the 50 MiB upload limit. Record a shorter meeting.");
-            setFile(new File([wav], `browser-recording-${Date.now()}.wav`, { type: "audio/wav" }));
+            setFile(new File([wav], `microphone-recording-${Date.now()}.wav`, { type: "audio/wav" }));
             setUploadConsent(false);
-            setNotesStatus("Recording saved as a WAV file. Review your notes, confirm upload consent, then transcribe.");
+            setNotesStatus("Microphone recording saved as a WAV file. Review your notes, confirm upload consent, then transcribe.");
           } finally {
             await context.close();
           }
@@ -1983,9 +1992,9 @@ export default function Home() {
         {isNew && <EngagementCards className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading capture-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Record live or upload audio for transcription in your private workspace.</p></div></div><button type="button" className="capture-icon-button capture-heading-settings" title="Capture settings" aria-label="Capture settings" aria-expanded={captureSettingsOpen} onClick={() => setCaptureSettingsOpen(value => !value)}>{captureSettingsOpen ? <X size={19}/> : <Settings2 size={20}/>}</button>{captureSettingsOpen && <div className="capture-settings-popover capture-heading-popover"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label htmlFor="processing-route">Transcription method</label><select id="processing-route" value="shared_gpu" disabled><option value="shared_gpu">Shared GPU worker (cloud)</option><option value="local" disabled>Local GPU agent (offline)</option></select><small>Local transcription is unavailable while the local GPU agent is offline.</small></div><p className="capture-settings-note">Custom vocabulary is managed in <Link href="/profile">Profile settings</Link>.</p></div>}</div>
             <div className="capture-methods-grid">
-            <div className="clip-panel" aria-label="Browser recording">
-            <h4>Record with live notes</h4>
-            <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
+            <div className="clip-panel" aria-label="Microphone recording">
+            <h4>Record using microphone</h4>
+            <p className="muted">Capture audio through this device’s microphone, add timestamped notes, then upload it for transcription. This does not capture remote meeting participants or system audio.</p>
             {browserRecording ? (
               <>
                 <p className="recording-title"><strong>{browserPaused ? "Recording paused" : "Recording in progress"}</strong> · {browserElapsedSeconds.toFixed(1)}s</p>
@@ -1997,7 +2006,7 @@ export default function Home() {
                 </div>
               </>
             ) : (
-              <button className="secondary compact" type="button" onClick={() => void startBrowserRecording()} disabled={busy}>Start browser recording</button>
+              <button className="secondary compact" type="button" onClick={() => void startBrowserRecording()} disabled={busy}>Start microphone recording</button>
             )}
             {browserNotes.map((note) => <p className="notes-summary" key={note.id}>{note.start_seconds.toFixed(1)}s · {note.body}</p>)}
           </div>
