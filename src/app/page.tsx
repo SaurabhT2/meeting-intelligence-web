@@ -2049,7 +2049,7 @@ export default function Home() {
           </div>
           <section className="prior-meeting-lookup"><div className="panel-heading"><div><span className="panel-icon violet"><Search /></span><div><h3>Find a meeting</h3></div></div><span className="step-label">02 / REVIEW</span></div>
             <form onSubmit={e => { e.preventDefault(); void loadMeeting(meetingId); }}><div className="field"><label htmlFor="meeting-id">Meeting ID</label><input id="meeting-id" value={meetingId} onChange={e => setMeetingId(e.target.value)} placeholder="Paste meeting UUID" /></div><button className="secondary" disabled={!meetingId.trim() || busy || !apiConfigured}><Search size={16} /> Find meeting</button></form>
-            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><p>{meeting.transcript?.slice(0, 180) || "No transcript text returned."}{(meeting.transcript?.length || 0) > 180 ? "…" : ""}</p><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
+            {meeting && <div className="meeting-preview"><div className="meeting-title"><Check size={16} /> {meeting.title}</div><div className="meeting-meta">{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</div>
               {meeting.speakers.length > 0 && <div className="speaker-label-editor" aria-label="Correct speaker labels">
                 <strong>Speaker labels</strong>
                 {meeting.speakers.map((speaker) => {
