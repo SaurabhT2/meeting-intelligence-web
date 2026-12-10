@@ -1971,6 +1971,7 @@ export default function Home() {
       <section className="main-panel" id="top">
         <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
         {isNew && <nav className="page-shortcuts" aria-label="Workspace shortcuts"><Link href="/" className="page-shortcut-card"><Activity size={18}/><span>Home</span></Link><Link href="/prior" className="page-shortcut-card"><ListMusic size={18}/><span>Prior</span></Link></nav>}
+        {isPrior && <nav className="page-shortcuts" aria-label="Workspace shortcuts"><Link href="/" className="page-shortcut-card"><Activity size={18}/><span>Home</span></Link><Link href="/new" className="page-shortcut-card"><UploadCloud size={18}/><span>New meeting</span></Link></nav>}
         {isHome && <section className="home-launch" aria-label="Meeting workflows">
           <EngagementCards className="home-launch-grid">
             <WorkflowLaunchCard href="/new" label="New" icon={UploadCloud} />
