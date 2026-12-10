@@ -282,3 +282,8 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .capture-upload-method .capture-file-name{max-width:calc(100% - 60px)}
 .command-center{display:block;box-sizing:border-box;width:100%;max-width:100%;margin:24px 0 12px}
 @media(max-width:760px){.capture-methods-grid{grid-template-columns:minmax(0,1fr)}.capture-methods-grid>.clip-panel{min-height:0}}
+
+
+/* Final capture layout alignment */
+.command-center{width:min(100%,835px);max-width:835px;margin:24px auto 12px}
+@media(max-width:760px){.command-center{width:100%;max-width:100%;margin:24px 0 12px}}
