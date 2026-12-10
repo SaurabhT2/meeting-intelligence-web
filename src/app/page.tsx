@@ -34,7 +34,7 @@ import {
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
-import { CommandCenter, EngagementCards, WorkflowLaunchCard, WorkspaceHeader, WorkspaceSidebar } from "@/app/components/WorkspaceShell";
+import { CommandCenter, EngagementCards, WorkflowLaunchCard, WorkspaceHeader } from "@/app/components/WorkspaceShell";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
@@ -1966,7 +1966,6 @@ export default function Home() {
 
   return (
     <main className="app-shell">
-      <WorkspaceSidebar email={session.user.email || ""} />
       <section className="main-panel" id="top">
         <WorkspaceHeader email={session.user.email || ""} apiConfigured={apiConfigured} />
         {isHome && <section className="home-launch" aria-label="Meeting workflows">
