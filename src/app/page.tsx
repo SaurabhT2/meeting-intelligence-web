@@ -771,16 +771,16 @@ export default function Home() {
     if (authError) setError(authError.message);
     else {
       setOtpSent(true);
-      setAuthMessage("We sent a six-digit code and a secure sign-in link to your email.");
+      setAuthMessage("We sent an eight-digit code and a secure sign-in link to your email.");
     }
   };
 
   const verifyEmailCode = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!supabase || !email.trim()) return;
-    const code = verificationCode.replace(/[^0-9]/g, "").slice(0, 6);
-    if (code.length !== 6) {
-      setError("Enter the six-digit code from your email.");
+    const code = verificationCode.replace(/[^0-9]/g, "");
+    if (code.length !== 8) {
+      setError("Enter the eight-digit code from your email.");
       return;
     }
     setBusy(true); setError(""); setAuthMessage("");
@@ -1931,20 +1931,20 @@ export default function Home() {
           </form>
           {EMAIL_OTP_ENABLED && otpSent && (
             <form onSubmit={verifyEmailCode} className="otp-form">
-              <label htmlFor="verification-code">Six-digit email code</label>
+              <label htmlFor="verification-code">Eight-digit email code</label>
               <input
                 id="verification-code"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
+                pattern="[0-9]{8}"
+                maxLength={8}
                 required
                 value={verificationCode}
-                onChange={e => setVerificationCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
-                placeholder="123456"
+                onChange={e => setVerificationCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 8))}
+                placeholder="00123456"
               />
-              <button className="primary full" disabled={busy || verificationCode.length !== 6}>
+              <button className="primary full" disabled={busy || verificationCode.length !== 8}>
                 {busy ? <LoaderCircle className="spin" size={17} /> : "Verify and sign in"}
                 <ChevronRight size={17} />
               </button>
