@@ -2538,7 +2538,7 @@ export default function Home() {
           </div>
         )}
         </>}
-        <CommandCenter question={assistantQuestion} onQuestionChange={(value) => { setAssistantQuestion(value); setAssistantError(""); }} onSubmit={askMeetings} disabled={assistantBusy || assistantQuestion.trim().length < 3} busy={assistantBusy} error={assistantError} />
+
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
