@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Activity, BrainCircuit, Check, Clock3, FileAudio, ListMusic, LoaderCircle, LogOut, MapPin, Plug, Sparkles, ShieldCheck, UploadCloud } from "lucide-react";
 import { apiConfigured, apiRequest, getFeatureFlags } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
@@ -19,6 +19,7 @@ const navigation = [
   { href: "/locations", label: "Locations", icon: MapPin },
   { href: "/integrations", label: "Integrations", icon: Plug },
   { href: "/privacy", label: "Privacy", icon: ShieldCheck },
+  { href: "/profile", label: "Profile", icon: ShieldCheck },
 ];
 
 export default function WorkspaceFrame({ children }: { children: React.ReactNode }) {
