@@ -39,12 +39,12 @@ export function WorkflowLaunchCard({ href, label, icon: Icon }: WorkflowLaunchCa
   return <Link className="home-launch-card" href={href}><span>{label}</span><Icon size={24} aria-hidden="true" /></Link>;
 }
 
-type CommandCenterProps = { question: string; onQuestionChange: (value: string) => void; onSubmit: (event: React.FormEvent<HTMLFormElement>) => void; disabled: boolean; busy: boolean };
-export function CommandCenter({ question, onQuestionChange, onSubmit, disabled, busy }: CommandCenterProps) {
+type CommandCenterProps = { question: string; onQuestionChange: (value: string) => void; onSubmit: (event: React.FormEvent<HTMLFormElement>) => void; disabled: boolean; busy: boolean; error?: string };
+export function CommandCenter({ question, onQuestionChange, onSubmit, disabled, busy, error }: CommandCenterProps) {
   const [expanded, setExpanded] = useState(false);
   return <aside className={"command-center " + (expanded ? "command-center-expanded" : "")} aria-label="Workspace command center">
     <div className="command-center-top"><span><Sparkles size={15} /> Ask your workspace</span><button type="button" className="icon-button" aria-label={expanded ? "Collapse command center" : "Expand command center"} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? <X size={16} /> : <Menu size={16} />}</button></div>
     {expanded && <nav className="command-nav" aria-label="Workspace navigation"><Link href="/actions">Actions</Link><Link href="/memory">Insights</Link><Link href="/commitments">Commitment Ledger</Link><Link href="/delivery">Promise to Delivery</Link><Link href="/locations">Location Intelligence</Link><Link href="/profile">Profile settings</Link><Link href="/privacy">Privacy &amp; Settings</Link></nav>}
-    <form className="command-form" onSubmit={onSubmit}><input aria-label="Ask a question about your meetings" value={question} onChange={event => onQuestionChange(event.target.value)} placeholder="Ask anything about your meetings…" /><button className="primary compact" type="submit" disabled={disabled}>{busy ? "Thinking…" : "Ask"}</button></form>
+    <form className="command-form" onSubmit={onSubmit}><input aria-label="Ask a question about your meetings" value={question} onChange={event => onQuestionChange(event.target.value)} placeholder="Ask anything about your meetings…" /><button className="primary compact" type="submit" disabled={disabled}>{busy ? "Thinking…" : "Ask"}</button></form>{error && <p className="command-error" role="alert">{error}</p>}
   </aside>;
 }
