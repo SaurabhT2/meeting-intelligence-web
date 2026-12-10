@@ -562,6 +562,8 @@ export default function Home() {
   const askMeetings = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || assistantQuestion.trim().length < 3) return;
+    if (!apiConfigured) { setAssistantError("The meeting assistant backend is not configured. Please contact your workspace administrator."); return; }
+    if (featureFlags?.meeting_assistant !== true) { setAssistantError("The meeting assistant is currently disabled by workspace configuration."); return; }
     if (assistantScope === "meeting" && !meeting) {
       setAssistantError("Open a meeting first to ask about that meeting.");
       return;
@@ -2536,7 +2538,7 @@ export default function Home() {
           </div>
         )}
         </>}
-        <CommandCenter question={assistantQuestion} onQuestionChange={setAssistantQuestion} onSubmit={askMeetings} disabled={!apiConfigured || featureFlags?.meeting_assistant !== true || assistantBusy || assistantQuestion.trim().length < 3} busy={assistantBusy} />
+        <CommandCenter question={assistantQuestion} onQuestionChange={(value) => { setAssistantQuestion(value); setAssistantError(""); }} onSubmit={askMeetings} disabled={assistantBusy || assistantQuestion.trim().length < 3} busy={assistantBusy} error={assistantError} />
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
       </section>
     </main>
