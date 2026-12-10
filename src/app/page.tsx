@@ -2012,6 +2012,20 @@ export default function Home() {
 
         </EngagementCards>}
 
+        {isNew && meeting && (
+          <section className="panel transcript-panel new-meeting-transcript" id="new-meeting-transcript" aria-live="polite">
+            <div className="panel-heading">
+              <div><span className="panel-icon violet"><FileText /></span><div><h3>Transcript</h3><p>{meeting.title || "Completed meeting"} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</p></div></div>
+              <span className="job-state succeeded">Transcription complete</span>
+            </div>
+            {meeting.transcript?.trim() ? (
+              <div className="transcript-text">{meeting.transcript}</div>
+            ) : (
+              <p className="muted">The transcription job succeeded, but the meeting detail response did not include transcript text. Open Prior meetings to inspect this recording.</p>
+            )}
+          </section>
+        )}
+
         {(isNew || isPrior) && !apiConfigured && <div className="notice wide"><CircleAlert size={17} /> Add NEXT_PUBLIC_API_BASE_URL to connect this workspace to your shared backend.</div>}
         {(isNew || isPrior) && error && <div className="error-banner"><CircleAlert size={17} /> {error}<button onClick={() => setError("")}>Dismiss</button></div>}
 
