@@ -363,3 +363,14 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .workspace-global-nav a svg{color:var(--blue);flex:0 0 auto}
 .workspace-menu-backdrop{position:fixed;inset:76px 0 0;z-index:50;border:0;background:#18243a12}
 @media(max-width:700px){.workspace-global-nav{top:58px;right:12px;width:calc(100vw - 24px);grid-template-columns:1fr;padding:15px;gap:12px;max-height:calc(100vh - 76px);overflow-y:auto}.workspace-global-nav section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.workspace-global-nav section h3{grid-column:1/-1}.workspace-menu-backdrop{inset:62px 0 0}}
+
+
+/* Hamburger navigation is anchored to the Command Center */
+.workspace-global-user .workspace-menu-trigger{display:none!important}
+.global-command-center{position:relative}
+.global-command-center .command-center-top{display:flex;align-items:center;justify-content:space-between}
+.command-menu-trigger{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:#fff;color:#66758a;cursor:pointer}
+.command-menu-trigger:hover{background:#edf2ff;color:var(--blue)}
+.workspace-global-nav.command-navigation-menu{position:absolute;z-index:60;top:auto;right:14px;bottom:calc(100% + 8px);width:min(680px,calc(100% - 28px));padding:18px;display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 55px #17243b24}
+.workspace-global-nav.command-navigation-menu.is-open{display:grid}
+@media(max-width:700px){.workspace-global-nav.command-navigation-menu{right:0;bottom:calc(100% + 8px);width:100%;grid-template-columns:1fr;max-height:65vh;overflow-y:auto}}
