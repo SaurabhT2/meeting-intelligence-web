@@ -455,13 +455,6 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [sessionId, isPrior, isNew, loadRecordings]);
 
-  // On the New Recording page, restore the latest completed transcript after refresh/navigation.
-  useEffect(() => {
-    if (!isNew || !token || recordingsLoading || meeting || recordings.length === 0) return;
-    const latestCompleted = recordings.find((item) => item.status === "succeeded" && item.meeting_id);
-    if (latestCompleted?.meeting_id) void loadMeeting(latestCompleted.meeting_id);
-  }, [isNew, token, recordingsLoading, recordings, meeting, loadMeeting]);
-
   const loadActions = useCallback(async () => {
     if (!token) return;
     setActionsLoading(true);
@@ -865,6 +858,13 @@ export default function Home() {
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load meeting."); }
     finally { setBusy(false); }
   }, [token, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
+
+  // On the New Recording page, restore the latest completed transcript after refresh/navigation.
+  useEffect(() => {
+    if (!isNew || !token || recordingsLoading || meeting || recordings.length === 0) return;
+    const latestCompleted = recordings.find((item) => item.status === "succeeded" && item.meeting_id);
+    if (latestCompleted?.meeting_id) void loadMeeting(latestCompleted.meeting_id);
+  }, [isNew, token, recordingsLoading, recordings, meeting, loadMeeting]);
 
   const openMeetingNotes = async (id: string) => {
     await loadMeeting(id);
