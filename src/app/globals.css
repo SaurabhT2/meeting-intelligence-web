@@ -456,3 +456,35 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
     max-height:min(65vh,520px);
   }
 }
+
+
+/* Home dashboard: compact workflow shortcuts followed by intelligence signals. */
+.home-dashboard{display:grid;gap:30px;padding:10px 0 28px}
+.home-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.home-quick-action{min-width:0;min-height:76px;padding:14px 18px;display:flex;align-items:center;gap:13px;border:1px solid var(--line);border-radius:13px;background:#fff;color:var(--ink);text-decoration:none;box-shadow:0 4px 16px #1c2d4a06;transition:border-color .16s,transform .16s,box-shadow .16s}
+.home-quick-action:hover{border-color:#bdccef;transform:translateY(-1px);box-shadow:0 8px 22px #1c2d4a0d}
+.home-quick-icon{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:10px;background:#edf2ff;color:var(--blue)}
+.home-quick-action>span:nth-child(2){display:grid;gap:3px;min-width:0;flex:1}
+.home-quick-action strong{font:750 14px Manrope,sans-serif}
+.home-quick-action small{color:var(--muted);font-size:11px}
+.home-quick-action>svg:last-child{color:#8b98aa}
+.home-intelligence{display:grid;gap:16px}
+.home-intelligence-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.home-section-eyebrow{color:#7b8798;font-size:9px;font-weight:800;letter-spacing:1.15px}
+.home-intelligence-heading h2{margin:5px 0 3px;color:var(--ink);font:800 21px Manrope,sans-serif;letter-spacing:-.45px}
+.home-intelligence-heading p{margin:0;color:var(--muted);font-size:12px}
+.home-intelligence-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.home-intelligence-card{position:relative;min-width:0;min-height:142px;padding:17px;display:grid;grid-template-columns:38px minmax(0,1fr) 16px;grid-template-rows:auto 1fr;align-items:start;column-gap:11px;border:1px solid var(--line);border-radius:13px;background:#fff;color:var(--ink);text-decoration:none;box-shadow:0 4px 16px #1c2d4a06;transition:border-color .16s,transform .16s,box-shadow .16s}
+.home-intelligence-card:hover{border-color:#bdccef;transform:translateY(-1px);box-shadow:0 8px 22px #1c2d4a0d}
+.home-intelligence-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:#edf2ff;color:#426fd0}
+.home-intelligence-icon.violet{background:#f2efff;color:#7963c8}
+.home-intelligence-icon.teal{background:#eaf7f4;color:#278b78}
+.home-intelligence-icon.amber{background:#fff5e7;color:#bd8126}
+.home-intelligence-copy{display:grid;gap:3px;min-width:0}
+.home-intelligence-copy>span{color:#566477;font-size:12px;font-weight:750}
+.home-intelligence-copy strong{margin-top:6px;color:var(--ink);font:800 27px Manrope,sans-serif;line-height:1.1}
+.home-intelligence-copy small{color:var(--muted);font-size:10px}
+.home-intelligence-arrow{margin-top:2px;color:#a0aaba}
+.home-intelligence-state{padding:16px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--muted);font-size:12px}
+@media(max-width:1000px){.home-intelligence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.home-dashboard{gap:24px;padding:6px 0 20px}.home-quick-actions{gap:9px}.home-quick-action{min-height:68px;padding:11px;gap:9px}.home-quick-icon{width:32px;height:32px;flex-basis:32px}.home-quick-action strong{font-size:12px}.home-quick-action small{font-size:10px}.home-intelligence-heading h2{font-size:19px}.home-intelligence-grid{gap:9px}.home-intelligence-card{min-height:128px;padding:13px;grid-template-columns:32px minmax(0,1fr) 14px;column-gap:8px}.home-intelligence-icon{width:32px;height:32px}.home-intelligence-copy strong{font-size:24px}}
