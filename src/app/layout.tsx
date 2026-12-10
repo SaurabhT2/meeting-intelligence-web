@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import WorkerStatusBanner from "./WorkerStatusBanner";
+import WorkspaceFrame from "./WorkspaceFrame";
 
 export const metadata: Metadata = {
   applicationName: "Meeting Workspace",
@@ -13,7 +14,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body>
         <WorkerStatusBanner />
-        {children}
+        <WorkspaceFrame>{children}</WorkspaceFrame>
       </body>
     </html>
   );
