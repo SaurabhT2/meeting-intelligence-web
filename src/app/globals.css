@@ -32,7 +32,7 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .orb{position:absolute;border:1px solid #ffffff18;border-radius:50%;width:440px;height:440px;right:-170px;top:-140px}.orb-two{width:620px;height:620px;right:-250px;top:-230px}
 .notice{padding:13px 15px;border:1px solid #f0d9a8;background:#fff9ed;border-radius:9px;color:#805a17;display:flex;align-items:center;gap:9px;font-size:12px}
 .success-text{color:var(--green);font-size:12px}.error-text{color:#b33c46;font-size:12px}.auth-card .error-text{margin-top:14px}
-.app-shell{min-height:100vh;display:grid;grid-template-columns:248px 1fr}
+.app-shell{min-height:100vh;display:block}
 .sidebar{background:#fff;border-right:1px solid var(--line);padding:27px 18px;display:flex;flex-direction:column;min-height:100vh;position:sticky;top:0;height:100vh}
 .side-brand{display:flex;align-items:center;gap:11px;font:800 20px Manrope,sans-serif;letter-spacing:-.7px;padding:0 8px 42px}.brand-dot{color:var(--blue)}
 .workspace-label{padding:0 10px 13px}
@@ -64,7 +64,7 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .error-banner{margin-top:15px;padding:11px 13px;border-radius:8px;background:#fff1f1;color:#a7353e;display:flex;gap:8px;align-items:center;font-size:11px}.error-banner button{margin-left:auto;border:0;background:none;color:inherit;font-size:11px}
 .wide{margin-top:17px}.footer{display:flex;justify-content:space-between;padding:18px 2px;color:#a0a9b6;font-size:9px;letter-spacing:.06em}.footer span+span{letter-spacing:0}
 .spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-@media(max-width:1050px){.app-shell{grid-template-columns:210px 1fr}.content-grid{grid-template-columns:1fr}.main-panel{padding:28px 24px}.auth-shell{grid-template-columns:1fr}.auth-aside{display:none}}
+@media(max-width:1050px){.content-grid{grid-template-columns:1fr}.main-panel{padding:28px 24px}.auth-shell{grid-template-columns:1fr}.auth-aside{display:none}}
 @media(max-width:700px){.app-shell{display:block}.sidebar{position:relative;height:auto;min-height:0;padding:14px 18px;border-right:0;border-bottom:1px solid var(--line)}.side-brand{padding:0}.workspace-label,.nav-item,.sidebar-bottom{display:none}.main-panel{padding:22px 15px}.topbar h1{font-size:20px}.status-pill{display:none}.welcome-row{align-items:flex-start;gap:12px;flex-direction:column}.stats-grid{grid-template-columns:1fr}.stat-card{padding:13px}.panel{padding:16px}.panel-heading{gap:8px}.step-label{font-size:8px}.form-row{grid-template-columns:1fr}.notes-columns{grid-template-columns:1fr}.footer{gap:12px;flex-direction:column}.auth-card h1{font-size:37px}}
 
 
@@ -216,8 +216,8 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 
 /* Home is a focused launch surface; meeting history lives on /prior. */
 .home-launch{min-height:clamp(260px,42vh,460px);display:flex;align-items:flex-start;padding-top:clamp(42px,8vh,88px)}
-.home-launch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;width:100%;max-width:920px;margin:0 auto}
-.home-launch-card{min-height:168px;display:flex;align-items:center;justify-content:space-between;padding:28px 30px;border:1px solid #e2e8f1;border-radius:18px;background:#fff;color:var(--ink);text-decoration:none;font:700 23px Manrope,sans-serif;box-shadow:0 8px 28px #1c2d4a0a;transition:border-color .18s,transform .18s,box-shadow .18s}
+.home-launch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;width:100%;max-width:760px;margin:0 auto}
+.home-launch-card{min-height:140px;display:flex;align-items:center;justify-content:space-between;padding:24px 26px;border:1px solid #e2e8f1;border-radius:18px;background:#fff;color:var(--ink);text-decoration:none;font:700 23px Manrope,sans-serif;box-shadow:0 8px 28px #1c2d4a0a;transition:border-color .18s,transform .18s,box-shadow .18s}
 .home-launch-card:hover{border-color:#b9c9ee;transform:translateY(-2px);box-shadow:0 14px 34px #1c2d4a12}
 .home-launch-card svg{color:var(--blue)}
 .prior-meeting-tools[open] .prior-search-form .form-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
