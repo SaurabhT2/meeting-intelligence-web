@@ -440,3 +440,19 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
   .workspace-route-content .main-panel{padding:18px 0 14px}
   .workspace-global-footer{width:calc(100% - 24px);padding:12px 0;flex-direction:column}
 }
+
+
+/* Navigation opens below the Command Center, never underneath the global header. */
+.global-command-center{z-index:61}
+.workspace-global-nav.command-navigation-menu{
+  top:calc(100% + 8px);
+  bottom:auto;
+  z-index:62;
+}
+@media(max-width:700px){
+  .workspace-global-nav.command-navigation-menu{
+    top:calc(100% + 8px);
+    bottom:auto;
+    max-height:min(65vh,520px);
+  }
+}
