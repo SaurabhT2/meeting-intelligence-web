@@ -287,3 +287,18 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 /* Final capture layout alignment */
 .command-center{width:min(100%,835px);max-width:835px;margin:24px auto 12px}
 @media(max-width:760px){.command-center{width:100%;max-width:100%;margin:24px 0 12px}}
+
+
+/* Shared page frame: shortcuts, content panels and command center use one width */
+.main-panel{width:100%;max-width:none;box-sizing:border-box}
+.page-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:none;gap:14px;margin:18px 0 0}
+.page-shortcut-card{width:100%;min-width:0;min-height:62px;box-sizing:border-box}
+.content-grid:has(.upload-panel),.content-grid:has(.recordings-panel){display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:none;margin:18px 0 0}
+.content-grid:has(.upload-panel)>.upload-panel,.content-grid:has(.recordings-panel)>.recordings-panel{width:100%;min-width:0;box-sizing:border-box}
+.command-center{position:static;display:block;box-sizing:border-box;width:100%;max-width:none;margin:24px 0 12px}
+.capture-heading{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.capture-heading-settings{flex:0 0 42px;margin-left:auto}
+.capture-heading-popover{top:calc(100% + 8px);right:0}
+.capture-upload-method .capture-toolbar{margin:0}
+.capture-upload-method .capture-settings-wrap{display:none}
+@media(max-width:760px){.page-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.command-center{width:100%;max-width:none;margin:20px 0 10px}.capture-heading{align-items:flex-start}.capture-heading-popover{right:0}}
