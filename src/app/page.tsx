@@ -1976,7 +1976,7 @@ export default function Home() {
           </EngagementCards>
         </section>}
         {isNew && <EngagementCards className="content-grid">
-          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="step-label">01 / AUDIO</span></div>
+          <section className="panel upload-panel" id="upload"><div className="panel-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Original audio is uploaded from this device to your private workspace for GPU processing; transcript and meeting metadata are stored there too.</p></div></div><span className="capture-section-action"><Settings2 size={16} /> Capture settings</span></div>
             <div className="clip-panel" aria-label="Browser recording">
             <h4>Record with live notes</h4>
             <p className="muted">Record from this browser, add timestamped notes while speaking, then upload the recording for transcription.</p>
