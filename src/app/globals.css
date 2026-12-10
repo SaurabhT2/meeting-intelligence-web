@@ -302,3 +302,34 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .capture-upload-method .capture-toolbar{margin:0}
 .capture-upload-method .capture-settings-wrap{display:none}
 @media(max-width:760px){.page-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.command-center{width:100%;max-width:none;margin:20px 0 10px}.capture-heading{align-items:flex-start}.capture-heading-popover{right:0}}
+
+/* Shared workspace frame */
+.workspace-frame{min-height:100vh;display:flex;flex-direction:column}
+.workspace-global-header{width:100%;min-height:76px;padding:14px clamp(18px,3vw,48px);display:flex;align-items:center;justify-content:space-between;gap:20px;background:#fff;border-bottom:1px solid var(--line)}
+.workspace-brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);font:800 22px Manrope,sans-serif;letter-spacing:-.7px}
+.workspace-brand>span{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:#edf2ff;color:var(--blue)}
+.workspace-global-user{display:flex;align-items:center;gap:16px;color:#697789;font-size:11px}
+.workspace-global-user button{border:0;background:#f2f5fa;color:#697789;border-radius:8px;width:34px;height:34px;display:grid;place-items:center}
+.workspace-online{display:flex;align-items:center;gap:7px}.workspace-online i{width:7px;height:7px;border-radius:50%;background:#20a574}
+.workspace-email{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-global-nav{width:100%;padding:12px clamp(18px,3vw,48px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;background:#f7f9fc;border-bottom:1px solid var(--line)}
+.workspace-global-nav a{min-width:0;min-height:48px;padding:10px 13px;display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#526176;text-decoration:none;font-size:12px;font-weight:700;box-shadow:0 3px 12px #1c2d4a06}
+.workspace-global-nav a svg{flex:0 0 auto;color:var(--blue)}
+.workspace-global-nav a.active{background:#edf2ff;border-color:#cbd9fb;color:#315fc9}
+.workspace-route-content{width:100%;flex:1;min-width:0}
+.workspace-route-content .topbar{display:none}
+.workspace-route-content .command-center,.workspace-route-content .footer{display:none}
+.workspace-route-content .main-panel{max-width:1500px;width:100%;padding:26px clamp(18px,3vw,48px) 18px}
+.workspace-route-content .home-launch{min-height:0;padding:22px 0 30px}
+.workspace-route-content .home-launch-grid{width:100%;max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.workspace-route-content .home-launch-card{min-height:118px}
+.workspace-route-content .page-shortcuts{width:100%;max-width:none;margin:14px 0}
+.workspace-route-content .page-shortcut-card{flex:1;justify-content:center;min-height:58px}
+.workspace-route-content main[class]{max-width:1500px}
+.global-command-center{width:calc(100% - 2 * clamp(18px,3vw,48px));max-width:1500px;margin:22px auto 12px}
+.global-command-center .command-form{margin-top:8px}
+.global-command-answer{margin-top:12px;padding:13px 15px;background:#f7f9fc;border:1px solid var(--line);border-radius:9px;font-size:12px;line-height:1.6;white-space:pre-wrap}
+.global-command-answer p{margin:6px 0 0}
+.workspace-global-footer{display:flex;justify-content:space-between;gap:12px;padding:14px clamp(18px,3vw,48px) 18px;color:#8994a3;font-size:10px}
+@media(max-width:900px){.workspace-global-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.workspace-global-header{min-height:62px;padding:12px 14px}.workspace-brand{font-size:18px}.workspace-email{display:none}.workspace-global-nav{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 12px;gap:7px}.workspace-global-nav a{min-height:42px;padding:8px 10px;font-size:11px}.workspace-route-content .main-panel{padding:18px 12px}.workspace-route-content .home-launch-grid{grid-template-columns:1fr}.global-command-center{width:calc(100% - 24px);margin:18px 12px 10px}.workspace-global-footer{padding:12px;flex-direction:column}.workspace-online{display:none}}
