@@ -34,7 +34,7 @@ import {
 } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
-import { CommandCenter, EngagementCards, WorkflowLaunchCard, WorkspaceHeader } from "@/app/components/WorkspaceShell";
+import { EngagementCards, WorkflowLaunchCard, WorkspaceHeader } from "@/app/components/WorkspaceShell";
 
 type NotesResponse = { meeting_id: string; generated_by: string; notes: MeetingNotes; template_id?: string | null; template_name?: string | null };
 type SavedMeetingAnswer = {
