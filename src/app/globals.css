@@ -245,7 +245,7 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .capture-settings-popover{position:absolute;right:0;top:calc(100% + 9px);z-index:30;width:min(340px,calc(100vw - 48px));padding:16px;display:grid;gap:12px;border:1px solid var(--line);border-radius:13px;background:#fff;box-shadow:0 16px 40px #1c2d4a20}
 .capture-settings-popover .field{margin:0}
 .capture-settings-popover select,.capture-settings-popover input{width:100%}
-.command-center{width:min(100%,760px);margin-left:auto;margin-right:auto}
+.command-center{width:100%;max-width:none;margin-left:0;margin-right:0}
 @media(max-width:700px){.capture-toolbar{margin:10px 0 14px}.capture-settings-popover{right:0}.content-grid{width:100%}}
 
 
@@ -266,3 +266,6 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .page-shortcut-card svg{color:var(--blue)}
 .page-shortcut-card:hover{border-color:#b9c9ee;background:#f8faff}
 @media(max-width:700px){.page-shortcuts{margin-top:14px}.page-shortcut-card{flex:1;justify-content:center}}
+
+/* Keep the workspace assistant aligned with the full content column */
+.command-center{width:100%;max-width:none;margin:24px 0 12px}
