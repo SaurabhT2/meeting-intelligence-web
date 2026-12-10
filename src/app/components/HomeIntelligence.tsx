@@ -16,7 +16,7 @@ type Briefing = {
   };
 };
 
-type Risk = { risk_type: string; severity: string; title: string; subject_type: string | null; subject_id: string | null };
+type Risk = { risk_type: string; severity: string; title: string; subject_type: string | null; subject_id: string | null; meeting_ids: string[] };
 type RiskReview = { source_key: string; state: "dismissed" | "resolved" };
 
 type Props = { token: string };
@@ -52,7 +52,7 @@ export default function HomeIntelligence({ token }: Props) {
     if (!risks) return null;
     const reviewed = new Map(riskReviews.map((item) => [item.source_key, item.state]));
     return risks.filter((risk) => {
-      const key = [risk.risk_type, risk.subject_type || "", risk.subject_id || ""].join(":");
+      const key = [risk.risk_type, risk.subject_type || "workspace", risk.subject_id || risk.meeting_ids.join(",")].join(":");
       return !reviewed.has(key);
     }).length;
   }, [risks, riskReviews]);
