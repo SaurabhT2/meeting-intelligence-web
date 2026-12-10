@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Activity, BrainCircuit, Check, Clock3, FileAudio, ListMusic, LoaderCircle, LogOut, MapPin, Plug, Sparkles, ShieldCheck, UploadCloud } from "lucide-react";
+import { Activity, BrainCircuit, Check, Clock3, FileAudio, ListMusic, LoaderCircle, LogOut, MapPin, Plug, Sparkles, ShieldCheck, UploadCloud, Menu, X } from "lucide-react";
 import { apiConfigured, apiRequest, getFeatureFlags } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
@@ -30,6 +30,9 @@ export default function WorkspaceFrame({ children }: { children: React.ReactNode
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => { setMenuOpen(false); }, [pathname]);
 
   useEffect(() => {
     let active = true;
@@ -72,10 +75,13 @@ export default function WorkspaceFrame({ children }: { children: React.ReactNode
   return <div className="workspace-frame">
     <header className="workspace-global-header">
       <Link href="/" className="workspace-brand"><span><FileAudio size={18}/></span><strong>Meeting intelligence</strong></Link>
-      <div className="workspace-global-user"><span className="workspace-online"><i/> Backend {apiConfigured ? "configured" : "not configured"}</span><span className="workspace-email">{email}</span><button type="button" aria-label="Sign out" onClick={() => void supabase?.auth.signOut()}><LogOut size={16}/></button></div>
+      <div className="workspace-global-user"><span className="workspace-online"><i/> Backend {apiConfigured ? "configured" : "not configured"}</span><span className="workspace-email">{email}</span><button type="button" className="workspace-menu-trigger" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} aria-controls="workspace-navigation-menu" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X size={21}/> : <Menu size={21}/>}</button><button type="button" aria-label="Sign out" onClick={() => void supabase?.auth.signOut()}><LogOut size={16}/></button></div>
     </header>
-    <nav className="workspace-global-nav" aria-label="Workspace navigation">
-      {navigation.map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""}><Icon size={16}/><span>{label}</span></Link>)}
+    {menuOpen && <button type="button" className="workspace-menu-backdrop" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />}
+    <nav id="workspace-navigation-menu" className={`workspace-global-nav ${menuOpen ? "is-open" : ""}`} aria-label="Workspace navigation" aria-hidden={!menuOpen}>
+      <section><h3>Workspace</h3>{navigation.filter(item => ["/","/new","/prior"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""}><Icon size={17}/><span>{label}</span></Link>)}</section>
+      <section><h3>Intelligence</h3>{navigation.filter(item => ["/actions","/memory","/commitments","/delivery","/locations"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""}><Icon size={17}/><span>{label}</span></Link>)}</section>
+      <section><h3>Configuration</h3>{navigation.filter(item => ["/integrations","/privacy","/profile"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""}><Icon size={17}/><span>{label}</span></Link>)}</section>
     </nav>
     <div className="workspace-route-content">{children}</div>
     <aside className="command-center global-command-center" aria-label="Workspace command center">
