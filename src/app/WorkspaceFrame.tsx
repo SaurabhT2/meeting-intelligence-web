@@ -30,9 +30,8 @@ export default function WorkspaceFrame({ children }: { children: React.ReactNode
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => { setMenuOpen(false); }, [pathname]);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuOpen = menuPath === pathname;
 
   useEffect(() => {
     let active = true;
@@ -79,9 +78,9 @@ export default function WorkspaceFrame({ children }: { children: React.ReactNode
     </header>
     <div className="workspace-main-shell">
       <aside className="command-center global-command-center" aria-label="Workspace command center">
-      <div className="command-center-top"><span><Sparkles size={15}/> Ask your workspace</span><button type="button" className="command-menu-trigger" aria-label={menuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={menuOpen} aria-controls="workspace-navigation-menu" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X size={18}/> : <Menu size={18}/>}</button></div>
+      <div className="command-center-top"><span><Sparkles size={15}/> Ask your workspace</span><button type="button" className="command-menu-trigger" aria-label={menuOpen ? "Close workspace navigation" : "Open workspace navigation"} aria-expanded={menuOpen} aria-controls="workspace-navigation-menu" onClick={() => setMenuPath(current => current === pathname ? null : pathname)}>{menuOpen ? <X size={18}/> : <Menu size={18}/>}</button></div>
       <nav id="workspace-navigation-menu" className={`workspace-global-nav command-navigation-menu ${menuOpen ? "is-open" : ""}`} aria-label="Workspace navigation" aria-hidden={!menuOpen}>
-        <section><h3>Workspace</h3>{navigation.filter(item => ["/","/new","/prior"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""} onClick={() => setMenuOpen(false)}><Icon size={17}/><span>{label}</span></Link>)}</section>
+        <section><h3>Workspace</h3>{navigation.filter(item => ["/","/new","/prior"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""} onClick={() => setMenuPath(null)}><Icon size={17}/><span>{label}</span></Link>)}</section>
         <section><h3>Intelligence</h3>{navigation.filter(item => ["/actions","/memory","/commitments","/delivery","/locations"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""} onClick={() => setMenuOpen(false)}><Icon size={17}/><span>{label}</span></Link>)}</section>
         <section><h3>Configuration</h3>{navigation.filter(item => ["/integrations","/privacy","/profile"].includes(item.href)).map(({href,label,icon:Icon}) => <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={pathname === href ? "active" : ""} onClick={() => setMenuOpen(false)}><Icon size={17}/><span>{label}</span></Link>)}</section>
       </nav>
