@@ -279,7 +279,7 @@ export default function Home() {
       if (active) setClipStatus(loadError instanceof Error ? loadError.message : "Saved highlights could not be loaded.");
     });
     return () => { active = false; };
-  }, [session?.access_token, meeting?.meeting_id]);
+  }, [session?.access_token, meeting?.meeting_id, meetingViewKey]);
 
   useEffect(() => {
     const accessToken = session?.access_token;
@@ -295,7 +295,7 @@ export default function Home() {
       if (active) setError(loadError instanceof Error ? loadError.message : "Bookmarks could not be loaded.");
     });
     return () => { active = false; };
-  }, [session?.access_token, meeting?.meeting_id]);
+  }, [session?.access_token, meeting?.meeting_id, meetingViewKey]);
 
   useEffect(() => {
     if (!supabase) return;
