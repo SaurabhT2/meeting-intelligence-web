@@ -1510,6 +1510,39 @@ export default function Home() {
     }
   };
 
+  const deleteMeetingFromLibrary = async (id: string, title: string) => {
+    if (!token) return;
+    const confirmed = window.confirm(
+      `Delete “${title}”, its transcript, original audio and all derived intelligence? This cannot be undone.`,
+    );
+    if (!confirmed) return;
+    setMeetingDeleteBusy(true);
+    setError("");
+    try {
+      await apiRequest(
+        `/api/v1/library/meetings/${encodeURIComponent(id)}`,
+        token,
+        { method: "DELETE" },
+      );
+      if (meeting?.meeting_id === id) {
+        setMeeting(null);
+        setMeetingId("");
+        setNotes(null);
+        setNotesJob(null);
+        setHumanNotes([]);
+        setTranscriptDraft("");
+        setAudioClips([]);
+        setMeetingMarks([]);
+        setAudioPlayerUrl(null);
+      }
+      await Promise.all([loadRecordings(), loadActions()]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to delete this meeting.");
+    } finally {
+      setMeetingDeleteBusy(false);
+    }
+  };
+
   const deleteCurrentMeeting = async () => {
     if (!token || !meeting) return;
     const confirmed = window.confirm(
@@ -2180,8 +2213,12 @@ export default function Home() {
                       {recording.status === "succeeded" && <small>{recording.language ? `Language: ${recording.language}` : "Transcript available"}{recording.requested_model ? ` · Model: ${recording.requested_model}` : ""}</small>}
                     </div>
                     <div className="recording-actions">
-                      {canOpen && recording.meeting_id && <><button className="secondary compact" onClick={() => void viewTranscript(recording.meeting_id as string)}><FileText size={14} /> View transcript <ChevronRight size={14} /></button><button className="secondary compact" onClick={() => void openMeetingNotes(recording.meeting_id as string)}><Sparkles size={14} /> Meeting notes <ChevronRight size={14} /></button></>}
-                      {!canOpen && (recording.status === "queued" || recording.status === "processing") && <span className="recording-wait"><LoaderCircle size={14} className="spin" /> In progress</span>}{recording.kind === "job" && (recording.status === "upload_pending" || recording.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(recording.id)} disabled={busy}>Cancel</button>}
+                      {canOpen && recording.meeting_id && <>
+                        <button className="secondary compact" onClick={() => void openMeetingNotes(recording.meeting_id as string)}><Sparkles size={14} /> Intelligence <ChevronRight size={14} /></button>
+                        <button className="secondary compact" onClick={() => void deleteMeetingFromLibrary(recording.meeting_id as string, recording.filename)} disabled={meetingDeleteBusy}><Trash2 size={14} /> Delete</button>
+                      </>}
+                      {!canOpen && (recording.status === "queued" || recording.status === "processing") && <span className="recording-wait"><LoaderCircle size={14} className="spin" /> Transcription in progress</span>}
+                      {recording.kind === "job" && (recording.status === "upload_pending" || recording.status === "queued") && <button className="secondary compact" onClick={() => void cancelTranscription(recording.id)} disabled={busy}>Cancel upload</button>}
                     </div>
                   </article>
                 );
