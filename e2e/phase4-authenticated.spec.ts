@@ -359,6 +359,25 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.getByLabel("Meeting ID").fill(meetingId);
     await page.getByRole("button", { name: "Find meeting" }).click();
     await expect(page.getByRole("heading", { name: "E2E Template Fixture Meeting" })).toBeVisible();
+    const detailTabs = page.getByRole("navigation", { name: "Meeting detail sections" });
+    for (const tab of ["Overview", "Insights", "Actions", "Transcript", "Audio"]) {
+      await expect(detailTabs.getByRole("button", { name: tab, exact: true })).toBeVisible();
+    }
+    await expect(detailTabs.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+    await detailTabs.getByRole("button", { name: "Insights", exact: true }).click();
+    await expect(page.getByText("Insights are being prepared")).toBeVisible();
+    await detailTabs.getByRole("button", { name: "Actions", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Actions from this meeting" })).toBeVisible();
+    await detailTabs.getByRole("button", { name: "Transcript", exact: true }).click();
+    await expect(page.getByText("Transcript unavailable.")).toBeVisible();
+    await detailTabs.getByRole("button", { name: "Audio", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Load original audio" })).toBeVisible();
+    await page.locator("details.meeting-detail-settings > summary").click();
+    await expect(page.locator("details.meeting-detail-settings")).toHaveAttribute("open", "");
+    await page.getByLabel("Meeting ID").fill(meetingId);
+    await page.getByRole("button", { name: "Find meeting" }).click();
+    await expect(detailTabs.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("details.meeting-detail-settings")).not.toHaveAttribute("open", "");
     await page.locator("details.meeting-detail-settings > summary").click();
     await page.getByLabel("Create custom template").fill("E2E Custom Template");
     await page.getByLabel("AI instructions").fill("Focus on decisions");

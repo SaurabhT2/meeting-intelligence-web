@@ -153,6 +153,7 @@ export default function Home() {
   const [meetingId, setMeetingId] = useState("");
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
   const [meetingDetailTab, setMeetingDetailTab] = useState<"overview" | "insights" | "actions" | "transcript" | "audio">("overview");
+  const [meetingViewKey, setMeetingViewKey] = useState(0);
   const [speakerLabelDrafts, setSpeakerLabelDrafts] = useState<Record<string, string>>({});
   const [speakerLabelBusy, setSpeakerLabelBusy] = useState<string | null>(null);
 
@@ -278,7 +279,7 @@ export default function Home() {
       if (active) setClipStatus(loadError instanceof Error ? loadError.message : "Saved highlights could not be loaded.");
     });
     return () => { active = false; };
-  }, [session?.access_token, meeting?.meeting_id]);
+  }, [session?.access_token, meeting?.meeting_id, meetingViewKey]);
 
   useEffect(() => {
     const accessToken = session?.access_token;
@@ -294,7 +295,7 @@ export default function Home() {
       if (active) setError(loadError instanceof Error ? loadError.message : "Bookmarks could not be loaded.");
     });
     return () => { active = false; };
-  }, [session?.access_token, meeting?.meeting_id]);
+  }, [session?.access_token, meeting?.meeting_id, meetingViewKey]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -817,7 +818,7 @@ export default function Home() {
 
   const loadMeeting = useCallback(async (id: string) => {
     if (!token || !id.trim()) return;
-    setBusy(true); setError(""); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setMeetingMarks([]);
+    setBusy(true); setError(""); setMeetingViewKey((current) => current + 1); setMeetingDetailTab("overview"); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setPendingNoteSeek(null); setAudioClips([]); setMeetingMarks([]); setClipStatus("");
     try {
       const result = await apiRequest<MeetingDetail>(`/api/v1/meetings/${encodeURIComponent(id.trim())}`, token);
       setMeeting(result);
@@ -2476,7 +2477,7 @@ export default function Home() {
             </section>
           </div>}
 
-          <details className="meeting-detail-settings"><summary>Meeting settings & organisation</summary>
+          <details key={meetingViewKey} className="meeting-detail-settings"><summary>Meeting settings & organisation</summary>
             <div className="meeting-settings-grid">
               <div className="field"><label htmlFor="meeting-folder">Folder</label><select id="meeting-folder" value={selectedFolderId || ""} onChange={e=>void assignFolder(e.target.value)} disabled={organizationBusy}><option value="">Unfiled</option>{folders.map(folder=><option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></div>
               <form className="field" onSubmit={createFolder}><label htmlFor="new-folder">Create folder</label><div className="action-row"><input id="new-folder" value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} placeholder="Folder name"/><button className="secondary compact" type="submit" disabled={organizationBusy || !newFolderName.trim()}>Create</button></div></form>
