@@ -354,10 +354,11 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       await route.continue();
     });
     await page.goto("/prior");
-    await expect(page.getByRole("heading", { level: 1, name: "Meeting intelligence" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Prior meetings" })).toBeVisible();
     await page.getByLabel("Meeting ID").fill(meetingId);
     await page.getByRole("button", { name: "Find meeting" }).click();
     await expect(page.getByRole("heading", { name: "E2E Template Fixture Meeting" })).toBeVisible();
+    await page.locator("details.meeting-detail-settings > summary").click();
     await page.getByLabel("Create custom template").fill("E2E Custom Template");
     await page.getByLabel("AI instructions").fill("Focus on decisions");
     await page.getByLabel("Sections").fill("Decisions");
