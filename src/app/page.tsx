@@ -190,7 +190,7 @@ export default function Home() {
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [templatePendingDelete, setTemplatePendingDelete] = useState<NotesTemplate | null>(null);
   const [notesJob, setNotesJob] = useState<MeetingNotesJob | null>(null);
-  const [notesConsentRequest, setNotesConsentRequest] = useState<boolean | null>(null);
+  const [meetingDeleteBusy, setMeetingDeleteBusy] = useState(false);
   const [notesStatus, setNotesStatus] = useState("");
   const [error, setError] = useState("");
   const [recordings, setRecordings] = useState<RecordingEntry[]>([]);
@@ -1174,13 +1174,6 @@ export default function Home() {
   };
 
   const generateNotes = (regenerate = false) => {
-    setNotesConsentRequest(regenerate);
-  };
-
-  const confirmNotesGeneration = () => {
-    if (notesConsentRequest === null) return;
-    const regenerate = notesConsentRequest;
-    setNotesConsentRequest(null);
     void submitNotesGeneration(regenerate);
   };
 
@@ -1902,6 +1895,32 @@ export default function Home() {
     }
   };
 
+  const deleteCurrentMeeting = async () => {
+    if (!token || !meeting || meetingDeleteBusy) return;
+    const title = meeting.title || "this meeting";
+    const confirmed = window.confirm("Delete \"" + title + "\" and all associated audio, transcript, AI intelligence, notes, actions and meeting data? This cannot be undone.");
+    if (!confirmed) return;
+    setMeetingDeleteBusy(true);
+    setError("");
+    try {
+      await apiRequest("/api/v1/library/meetings/" + encodeURIComponent(meeting.meeting_id), token, { method: "DELETE" });
+      setMeeting(null);
+      setMeetingId("");
+      setNotes(null);
+      setNotesJob(null);
+      setNotesStatus("Meeting and associated data deleted.");
+      setHumanNotes([]);
+      setMeetingMarks([]);
+      setAudioClips([]);
+      setAudioPlayerUrl(null);
+      setTranscriptDraft("");
+      await loadRecordings();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to delete this meeting.");
+    } finally {
+      setMeetingDeleteBusy(false);
+    }
+  };
   const saveTranscript = async () => {
     if (!token || !meeting || !transcriptDraft.trim()) return;
     setBusy(true);
@@ -2014,7 +2033,7 @@ export default function Home() {
           </div>
           <form onSubmit={uploadAudio} className="capture-upload-method">
           <div className="capture-toolbar"><div className="capture-file-control"><input id="meeting-audio-file" className="visually-hidden-file" type="file" accept="audio/mpeg,audio/mp4,audio/m4a,audio/wav,video/mp4,.mp3,.wav,.m4a,.mp4" disabled={browserRecording || busy} onChange={e => { setFile(e.target.files?.[0] || null); setUploadConsent(false); setBrowserNotes([]); setBrowserNoteDraft(""); }} /><label className="capture-icon-button" htmlFor="meeting-audio-file" title="Choose an audio file" aria-label="Choose an audio file"><UploadCloud size={21} /></label><span className="capture-file-name">{file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MiB` : "Select audio"}</span></div></div>
-              <label className="field"><input type="checkbox" checked={uploadConsent} onChange={e => setUploadConsent(e.target.checked)} /> I agree to upload the original audio from this device to my private Meeting Intelligence workspace for processing by my configured GPU worker. Transcript and meeting metadata will also be stored in the workspace.</label>
+              <label className="field"><input type="checkbox" checked={uploadConsent} onChange={e => setUploadConsent(e.target.checked)} /> I agree to upload this recording to my private Meeting Intelligence workspace for transcription and automatic AI intelligence generation (summary, decisions, action items, risks and insights) using my configured processing services. I can delete this meeting and its associated data at any time.</label>
               <button className="primary" disabled={!file || !uploadConsent || busy || !apiConfigured || featureFlags?.shared_gpu_transcription !== true}>{busy ? <><LoaderCircle className="spin" size={17} /> Working…</> : <><UploadCloud size={17} /> Upload and transcribe</>}</button>
             </form>
             </div>
@@ -2027,7 +2046,7 @@ export default function Home() {
           <section className="panel transcript-panel new-meeting-transcript" id="new-meeting-transcript" aria-live="polite">
             <div className="panel-heading">
               <div><span className="panel-icon violet"><FileText /></span><div><h3>Transcript</h3><p>{meeting.title || "Completed meeting"} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</p></div></div>
-              <span className="job-state succeeded">Transcription complete</span>
+              <div className="action-row"><span className="job-state succeeded">Transcription complete</span><button className="secondary compact" type="button" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? "Deleting…" : "Delete meeting"}</button></div>
             </div>
             {meeting.transcript?.trim() ? (
               <div className="transcript-text">{meeting.transcript}</div>
@@ -2068,7 +2087,7 @@ export default function Home() {
                 })}
                 <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
               </div>}
-              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
+              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button><button className="secondary compact" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? "Deleting…" : "Delete meeting"}</button></div></div>}
           </section>
           <details className="prior-meeting-tools">
             <summary>Library overview, search and filters</summary>
@@ -2543,25 +2562,6 @@ export default function Home() {
             </div>
           )}
         </section>}
-        {notesConsentRequest !== null && (
-          <div className="notice recording-notice" role="dialog" aria-modal="true" aria-labelledby="notes-consent-title">
-            <strong id="notes-consent-title">Confirm transcript processing for meeting notes</strong>
-            <p>
-              Generating or regenerating notes sends the meeting transcript text and the selected
-              notes template to your configured notes inference endpoint. The endpoint location and
-              retention depend on your workspace configuration. This is separate from the original
-              audio upload consent.
-            </p>
-            <div className="action-row">
-              <button className="primary compact" type="button" onClick={confirmNotesGeneration}>
-                I agree — generate notes
-              </button>
-              <button className="secondary compact" type="button" onClick={() => setNotesConsentRequest(null)}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
         </>}
 
         <footer className="footer"><span>MEETING INTELLIGENCE WORKSPACE</span><span>Private by design · Your data stays in your workspace</span></footer>
