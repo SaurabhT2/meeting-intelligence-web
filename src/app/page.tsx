@@ -2043,6 +2043,13 @@ export default function Home() {
             ) : (
               <p className="muted">The transcription job succeeded, but the meeting detail response did not include transcript text. Open Prior meetings to inspect this recording.</p>
             )}
+            {notesStatus && <p className="muted" aria-live="polite">{notesStatus}</p>}
+            {notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && (
+              <div className="job-status" aria-live="polite">
+                <div className="job-status-head"><span>Meeting intelligence</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div>
+                <p className="muted">Your configured intelligence worker is generating the meeting summary, decisions, actions and insights.</p>
+              </div>
+            )}
           </section>
         )}
 
