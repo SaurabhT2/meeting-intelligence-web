@@ -51,8 +51,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.goto("/");
     await page.waitForTimeout(500);
     expect(homeRequests, "Home must not preload meeting-library or workflow data").toEqual([]);
-    await expect(page.locator('a[href="/new"]')).toBeVisible();
-    await expect(page.locator('a[href="/prior"]')).toBeVisible();
+    await expect(page.locator('a.home-quick-action[href="/new"]')).toBeVisible();
+    await expect(page.locator('a.home-quick-action[href="/prior"]')).toBeVisible();
     await expect(page.getByRole("region", { name: "Prior meetings" })).toHaveCount(0);
     await expect(page.getByLabel("Meeting ID")).toHaveCount(0);
     await expect(page.getByText("Library overview, search and filters")).toHaveCount(0);
