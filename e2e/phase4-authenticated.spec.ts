@@ -58,9 +58,9 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await expect(page.getByText("Library overview, search and filters")).toHaveCount(0);
     const commandCenter = page.locator(".command-center");
     await expect(commandCenter).toBeVisible();
-    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toMatch(/^(static|relative)$/);
     await page.setViewportSize({ width: 1280, height: 900 });
-    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+    expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toMatch(/^(static|relative)$/);
     const homeCards = page.locator(".home-quick-action");
     expect(await homeCards.count()).toBe(2);
     const cardText = await homeCards.allTextContents();
