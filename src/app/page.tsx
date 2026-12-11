@@ -190,7 +190,6 @@ export default function Home() {
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [templatePendingDelete, setTemplatePendingDelete] = useState<NotesTemplate | null>(null);
   const [notesJob, setNotesJob] = useState<MeetingNotesJob | null>(null);
-  const [meetingDeleteBusy, setMeetingDeleteBusy] = useState(false);
   const [notesStatus, setNotesStatus] = useState("");
   const [error, setError] = useState("");
   const [recordings, setRecordings] = useState<RecordingEntry[]>([]);
@@ -1528,6 +1527,10 @@ export default function Home() {
       setMeeting(null);
       setMeetingId("");
       setNotes(null);
+      setNotesJob(null);
+      setNotesStatus("Meeting and associated data deleted.");
+      setHumanNotes([]);
+      setTranscriptDraft("");
       setAudioClips([]);
       setMeetingMarks([]);
       setAudioPlayerUrl(null);
@@ -1908,32 +1911,6 @@ export default function Home() {
     }
   };
 
-  const deleteCurrentMeeting = async () => {
-    if (!token || !meeting || meetingDeleteBusy) return;
-    const title = meeting.title || "this meeting";
-    const confirmed = window.confirm("Delete \"" + title + "\" and all associated audio, transcript, AI intelligence, notes, actions and meeting data? This cannot be undone.");
-    if (!confirmed) return;
-    setMeetingDeleteBusy(true);
-    setError("");
-    try {
-      await apiRequest("/api/v1/library/meetings/" + encodeURIComponent(meeting.meeting_id), token, { method: "DELETE" });
-      setMeeting(null);
-      setMeetingId("");
-      setNotes(null);
-      setNotesJob(null);
-      setNotesStatus("Meeting and associated data deleted.");
-      setHumanNotes([]);
-      setMeetingMarks([]);
-      setAudioClips([]);
-      setAudioPlayerUrl(null);
-      setTranscriptDraft("");
-      await loadRecordings();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to delete this meeting.");
-    } finally {
-      setMeetingDeleteBusy(false);
-    }
-  };
   const saveTranscript = async () => {
     if (!token || !meeting || !transcriptDraft.trim()) return;
     setBusy(true);
@@ -2100,7 +2077,7 @@ export default function Home() {
                 })}
                 <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
               </div>}
-              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button><button className="secondary compact" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? "Deleting…" : "Delete meeting"}</button></div></div>}
+              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
           </section>
           <details className="prior-meeting-tools">
             <summary>Library overview, search and filters</summary>
