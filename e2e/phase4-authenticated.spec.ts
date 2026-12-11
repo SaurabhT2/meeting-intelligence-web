@@ -78,7 +78,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     expect(commandCenterBounds).not.toBeNull();
     expect(cardBounds[0].top - (commandCenterBounds!.y + commandCenterBounds!.height)).toBeGreaterThan(20);
 
-    await page.locator('a[href="/new"]').click();
+    await page.locator('a.home-quick-action[href="/new"]').click();
     await expect(page).toHaveURL(/new$/);
     await expect(page.locator(".command-center")).toBeVisible();
     await expect(page.locator(".command-center")).toHaveCount(1);
