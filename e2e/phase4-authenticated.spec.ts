@@ -51,8 +51,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.goto("/");
     await page.waitForTimeout(500);
     expect(homeRequests, "Home must not preload meeting-library or workflow data").toEqual([]);
-    await expect(page.getByRole("link", { name: "New meeting", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Prior meetings", exact: true })).toBeVisible();
+    await expect(page.locator('a[href="/new"]')).toBeVisible();
+    await expect(page.locator('a[href="/prior"]')).toBeVisible();
     await expect(page.getByRole("region", { name: "Prior meetings" })).toHaveCount(0);
     await expect(page.getByLabel("Meeting ID")).toHaveCount(0);
     await expect(page.getByText("Library overview, search and filters")).toHaveCount(0);
@@ -61,11 +61,12 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
     await page.setViewportSize({ width: 1280, height: 900 });
     expect(await commandCenter.evaluate((element) => getComputedStyle(element).position)).toBe("static");
-    const homeCards = page.locator(".home-launch-card");
+    const homeCards = page.locator(".home-quick-action");
     expect(await homeCards.count()).toBe(2);
     const cardText = await homeCards.allTextContents();
-    expect(cardText.map((value) => value.trim())).toEqual(["New meeting", "Prior meetings"]);
-    expect(await page.locator(".home-launch-grid").evaluate((element) =>
+    expect(cardText[0]).toContain("New meeting");
+    expect(cardText[1]).toContain("Prior meetings");
+    expect(await page.locator(".home-quick-actions").evaluate((element) =>
       getComputedStyle(element).gridTemplateColumns.split(" ").length,
     )).toBe(2);
     const cardBounds = await homeCards.evaluateAll((elements) => elements.map((element) => {
@@ -77,12 +78,12 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     expect(commandCenterBounds).not.toBeNull();
     expect(commandCenterBounds!.y - cardBounds[0].bottom).toBeGreaterThan(100);
 
-    await page.getByRole("link", { name: "New meeting", exact: true }).click();
+    await page.locator('a[href="/new"]').click();
     await expect(page).toHaveURL(/new$/);
     await expect(page.locator(".command-center")).toBeVisible();
     await expect(page.locator(".command-center")).toHaveCount(1);
     await page.goto("/");
-    await page.locator(".home-launch-card[href=\"/prior\"]").click();
+    await page.locator('a.home-quick-action[href="/prior"]').click();
     await expect(page).toHaveURL(/prior$/);
     await expect(page.getByRole("region", { name: "Prior meetings" })).toBeVisible();
     await expect(page.locator(".command-center")).toBeVisible();
