@@ -71,12 +71,12 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     )).toBe(2);
     const cardBounds = await homeCards.evaluateAll((elements) => elements.map((element) => {
       const rect = element.getBoundingClientRect();
-      return { left: rect.left, bottom: rect.bottom };
+      return { left: rect.left, top: rect.top, bottom: rect.bottom };
     }));
     expect(cardBounds[1].left).toBeGreaterThan(cardBounds[0].left);
     const commandCenterBounds = await commandCenter.boundingBox();
     expect(commandCenterBounds).not.toBeNull();
-    expect(commandCenterBounds!.y - cardBounds[0].bottom).toBeGreaterThan(100);
+    expect(cardBounds[0].top - (commandCenterBounds!.y + commandCenterBounds!.height)).toBeGreaterThan(20);
 
     await page.locator('a[href="/new"]').click();
     await expect(page).toHaveURL(/new$/);
