@@ -149,11 +149,11 @@ export default function Home() {
   const [language, setLanguage] = useState("");
   const [selectedAsrModel, setSelectedAsrModel] = useState("medium");
   const [customVocabulary, setCustomVocabulary] = useState("");
-  useEffect(() => { setCustomVocabulary(String(session?.user?.user_metadata?.custom_vocabulary || "")); }, [session?.user?.id]);
   const [captureSettingsOpen, setCaptureSettingsOpen] = useState(false);
   const [job, setJob] = useState<TranscriptionJob | null>(null);
   const [meetingId, setMeetingId] = useState("");
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
+  const [meetingDetailTab, setMeetingDetailTab] = useState<"overview" | "insights" | "actions" | "transcript" | "audio">("overview");
   const [speakerLabelDrafts, setSpeakerLabelDrafts] = useState<Record<string, string>>({});
   const [speakerLabelBusy, setSpeakerLabelBusy] = useState<string | null>(null);
 
@@ -299,8 +299,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setCustomVocabulary(String(data.session?.user?.user_metadata?.custom_vocabulary || "")); });
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => { setSession(nextSession); setCustomVocabulary(String(nextSession?.user?.user_metadata?.custom_vocabulary || "")); });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -2422,179 +2422,79 @@ export default function Home() {
         </section>
         )}
         {isPrior && <>
-        {meeting && <section className="panel transcript-panel" id="transcript-detail"><div className="action-row"><button className="secondary compact" type="button" onClick={() => void downloadMeetingAudio()} disabled={busy}>Load original audio</button></div>{audioPlayerUrl && <div className="clip-panel"><audio ref={audioPlayerRef} controls preload="metadata" aria-label="Original meeting audio player" src={audioPlayerUrl} onTimeUpdate={(event) => setPlaybackSeconds(event.currentTarget.currentTime)} onError={() => setClipStatus("The secure audio link may have expired. Load original audio again to refresh it.")} /><p className="muted">Playback position: {playbackSeconds.toFixed(1)} seconds</p></div>}<div className="panel-heading"><div><span className="panel-icon"><FileText /></span><div><h3>{meeting.title}</h3><p>Transcript and generated intelligence</p></div></div><div className="recording-actions"><span className="step-label">MEETING DETAIL</span><button className="secondary compact" type="button" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Delete meeting</button></div></div>
-          <section className="clip-panel" aria-labelledby="meeting-bookmarks-heading">
-            <div className="panel-heading"><div><span className="panel-icon"><Clock3 /></span><div><h3 id="meeting-bookmarks-heading">Bookmarks</h3><p>Save the current playback position and jump back to it later.</p></div></div></div>
-            <div className="action-row">
-              <button className="secondary compact" type="button" onClick={() => void addBookmark()} disabled={markBusy || !audioPlayerUrl}>Bookmark current position · {playbackSeconds.toFixed(1)}s</button>
-            </div>
-            {meetingMarks.length === 0 ? <p className="muted">No bookmarks saved for this meeting.</p> : meetingMarks.map((mark) => <div className="action-row" key={mark.id}>
-              <button className="secondary compact" type="button" onClick={() => jumpToBookmark(mark.start_seconds)}>{mark.label || "Bookmark"} · {mark.start_seconds.toFixed(1)}s</button>
-              <button className="secondary compact" type="button" onClick={() => void deleteBookmark(mark.id)} disabled={markBusy}>Delete</button>
-            </div>)}
-          </section>
-          <section className="clip-panel" aria-labelledby="audio-clips-heading">
-            <div className="panel-heading">
-              <div><span className="panel-icon"><Headphones /></span><div><h3 id="audio-clips-heading">Audio highlights</h3><p>Create and share a non-destructive clip from this recording.</p></div></div>
-            </div>
-            <form className="clip-create-form" onSubmit={createAudioClip}>
-              <div className="field"><label htmlFor="clip-label">Highlight name</label><input id="clip-label" value={clipLabel} onChange={(event) => setClipLabel(event.target.value)} maxLength={160} required placeholder="e.g. Product decision" /></div>
-              <div className="form-row">
-                <div className="field"><label htmlFor="clip-start">Start (seconds)</label><input id="clip-start" type="number" min="0" step="0.1" value={clipStartSeconds} onChange={(event) => setClipStartSeconds(event.target.value)} required /></div>
-                <div className="field"><label htmlFor="clip-end">End (seconds)</label><input id="clip-end" type="number" min="0.1" step="0.1" value={clipEndSeconds} onChange={(event) => setClipEndSeconds(event.target.value)} required /></div>
-              </div>
-              <button className="primary compact" type="submit" disabled={clipBusy || !clipLabel.trim()}>Create WAV highlight</button>
-            </form>
-            {clipStatus && <p role="status" className="clip-status">{clipStatus}</p>}
-            {audioClips.length > 0 ? (
-              <div className="clip-list">
-                {audioClips.map((clip) => (
-                  <div className="clip-row" key={clip.id}>
-                    <div><strong>{clip.label}</strong><small>{(clip.start_ms / 1000).toFixed(1)}s–{(clip.end_ms / 1000).toFixed(1)}s · {clip.status}</small></div>
-                    <div className="action-row">
-                      {clip.status === "ready" && <button className="secondary compact" type="button" onClick={() => void shareAudioClip(clip.id)}>Share link</button>}
-                      {clip.download_url && <a className="secondary compact" href={clip.download_url} target="_blank" rel="noreferrer">Download</a>}
-                      <button className="secondary compact" type="button" onClick={() => void deleteAudioClip(clip.id)} disabled={clipBusy}>Delete</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : <p className="clip-empty">No named highlights saved for this meeting yet.</p>}
-          </section>
-          {meeting.segments.length > 0 && meeting.speakers.length === 0 && (
-            <p role="status" aria-live="polite">Speaker labels are unavailable for this recording. The transcript is still available.</p>
-          )}
-          {editingTranscript ? (
-            <div className="field"><label htmlFor="transcript-edit">Edit transcript</label><textarea id="transcript-edit" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} rows={12} /><div className="action-row"><button className="primary compact" onClick={() => void saveTranscript()} disabled={busy || !transcriptDraft.trim()}>Save transcript</button><button className="secondary compact" onClick={() => { setTranscriptDraft(meeting.transcript || ""); setEditingTranscript(false); }}>Cancel</button></div></div>
-          ) : (
-            <><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div><div className="action-row"><button className="secondary compact" onClick={() => setEditingTranscript(true)} disabled={!meeting.transcript}>Edit transcript</button></div></>
-          )}
-          <div className="action-row">
-            <div className="field">
-              <label htmlFor="meeting-folder">Folder</label>
-              <select
-                id="meeting-folder"
-                value={selectedFolderId || ""}
-                onChange={(e) => void assignFolder(e.target.value)}
-                disabled={organizationBusy}
-              >
-                <option value="">Unfiled</option>
-                {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-              </select>
-            </div>
-            <form className="field" onSubmit={createFolder}>
-              <label htmlFor="new-folder">New folder</label>
-              <div className="action-row">
-                <input id="new-folder" value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} placeholder="Folder name" />
-                <button className="secondary compact" type="submit" disabled={organizationBusy || !newFolderName.trim()}>Create</button>
-              </div>
-            </form>
+        {meeting && <section className="panel meeting-detail-panel" id="transcript-detail">
+          <div className="panel-heading">
+            <div><span className="panel-icon violet"><BrainCircuit /></span><div><h3>{meeting.title}</h3><p>{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</p></div></div>
+            <button className="secondary compact" type="button" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Delete meeting</button>
           </div>
-          <div className="action-row">
-            {tags.map((tag) => {
-              const selected = meetingTags.some((item) => item.id === tag.id);
-              return <button key={tag.id} className={selected ? "primary compact" : "secondary compact"} onClick={() => void toggleTag(tag)} disabled={organizationBusy}>{selected ? "✓ " : ""}{tag.name}</button>;
-            })}
-          </div>
-          <form className="action-row" onSubmit={createTag}>
-            <div className="field"><label htmlFor="new-tag">Create tag</label><input id="new-tag" value={newTagName} onChange={(e) => setNewTagName(e.target.value)} placeholder="Tag name" /></div>
-            <button className="secondary compact" type="submit" disabled={organizationBusy || !newTagName.trim()}>Add tag</button>
-          </form>
-          <div className="action-row">
-            <div className="field">
-              <label htmlFor="notes-template">Summary template</label>
-              <select id="notes-template" value={selectedNotesTemplateId} onChange={(e) => void selectNotesTemplate(e.target.value)} disabled={busy}>
-                {notesTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="action-row">
-            <div className="field">
-              <label htmlFor="notes-tone">Notes tone</label>
-              <select id="notes-tone" value={notesTone} onChange={(event) => setNotesTone(event.target.value as typeof notesTone)} disabled={busy}>
-                <option value="professional">Professional</option>
-                <option value="concise">Concise</option>
-                <option value="warm">Warm</option>
-                <option value="executive">Executive</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="notes-output-language">Output language</label>
-              <select id="notes-output-language" value={notesOutputLanguage} onChange={(event) => setNotesOutputLanguage(event.target.value as typeof notesOutputLanguage)} disabled={busy}>
-                <option value="auto">Same as transcript</option>
-                <option value="en">English</option>
-                <option value="hi">Hindi</option>
-                <option value="zh">Chinese</option>
-                <option value="ja">Japanese</option>
-                <option value="ko">Korean</option>
-              </select>
-            </div>
-          </div>
-          <div className="notes-columns">
-            {notesTemplates.filter((template) => !template.is_builtin && template.owner_id).map((template) => (
-              <div key={template.id} className="notes-summary">
-                <strong>{template.name}</strong>
-                <div className="action-row">
-                  <button className="secondary compact" type="button" onClick={() => beginEditNotesTemplate(template)} disabled={busy}>Edit</button>
-                  <button className="secondary compact" type="button" onClick={() => setTemplatePendingDelete(template)} disabled={busy}>Delete</button>
-                </div>
+          <nav className="meeting-detail-tabs" aria-label="Meeting detail sections">
+            {(["overview","insights","actions","transcript","audio"] as const).map((tab) => <button key={tab} type="button" className={meetingDetailTab === tab ? "selected" : ""} aria-current={meetingDetailTab === tab ? "page" : undefined} onClick={() => setMeetingDetailTab(tab)}>{tab === "overview" ? "Overview" : tab === "insights" ? "Insights" : tab === "actions" ? "Actions" : tab === "transcript" ? "Transcript" : "Audio"}</button>)}
+          </nav>
+
+          {meetingDetailTab === "overview" && <div className="meeting-detail-content">
+            {notes ? <>
+              <div className="meeting-summary-hero"><span className="step-label">MEETING SUMMARY</span><p>{notes.executive_summary || "No executive summary was generated."}</p></div>
+              <div className="notes-columns">
+                <div><h4>Decisions</h4><ul>{notes.decisions?.length ? notes.decisions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No decisions captured.</li>}</ul></div>
+                <div><h4>Action items</h4><ul>{notes.action_items?.length ? notes.action_items.map((item,i)=><li key={i}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>) : <li className="muted">No action items captured.</li>}</ul></div>
               </div>
-            ))}
-          </div>
-          {templatePendingDelete && (
-            <div className="panel" role="alertdialog" aria-labelledby="delete-template-title" aria-describedby="delete-template-description">
-              <h4 id="delete-template-title">Delete custom template?</h4>
-              <p id="delete-template-description">Delete this custom template? This cannot be undone. Built-in templates cannot be deleted.</p>
-              <div className="action-row">
-                <button className="secondary compact" type="button" onClick={() => setTemplatePendingDelete(null)} disabled={busy}>Cancel delete</button>
-                <button className="primary compact" type="button" onClick={() => void deleteNotesTemplate(templatePendingDelete)} disabled={busy}>Confirm delete</button>
-              </div>
+            </> : <div className="recordings-empty"><Sparkles size={22}/><strong>{notesJob?.status === "queued" ? "Intelligence queued" : notesJob?.status === "processing" ? "Generating intelligence" : "Meeting intelligence is not ready yet"}</strong><span>{notesStatus || "The transcript is available. Generate or load meeting intelligence when your processing worker is ready."}</span><button className="primary compact" type="button" onClick={() => void generateNotes(false)} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15}/> Generate intelligence</button></div>}
+            <section className="notes-panel">
+              <h4>My notes</h4>
+              <form className="action-row" onSubmit={saveHumanNote}><div className="field"><label htmlFor="human-note">Personal meeting note</label><textarea id="human-note" value={humanNoteDraft} onChange={(e)=>setHumanNoteDraft(e.target.value)} rows={3} placeholder="Capture your own observations or follow-ups."/></div><button className="secondary compact" type="submit" disabled={humanNotesBusy || !humanNoteDraft.trim()}>{humanNotesBusy ? "Saving…" : "Save note"}</button></form>
+              {humanNotes.map(note=><p key={note.id} className="notes-summary">{note.start_seconds !== null ? `${note.start_seconds.toFixed(1)}s · ` : ""}{note.body}</p>)}
+            </section>
+          </div>}
+
+          {meetingDetailTab === "insights" && <div className="meeting-detail-content">
+            {notes ? <><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles/></span><div><h3>{notes.title || "Meeting intelligence"}</h3><p>{notesTemplates.find(item=>item.id===selectedNotesTemplateId)?.name || "AI-generated insights"}</p></div></div><button className="secondary compact" onClick={getNotes} disabled={busy}>Refresh</button></div>
+              <h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
+              {notes.sections?.length ? <div className="notes-columns">{notes.sections.map(section=><div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item,index)=><li key={index}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}</div> : <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Risks</h4><ul>{notes.risks?.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) || <li className="muted">No risks recorded.</li>}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div></div>}
+              <div className="action-row"><button className="secondary compact" onClick={()=>buildFollowUpDraft("Professional")}>Draft follow-up</button></div>
+              {showFollowUpDraft && <div className="follow-up-draft"><div className="field"><label htmlFor="follow-up-tone">Tone</label><select id="follow-up-tone" value={followUpTone} onChange={e=>{const tone=e.target.value as "Professional"|"Warm"|"Concise";setFollowUpTone(tone);buildFollowUpDraft(tone);}}><option>Professional</option><option>Warm</option><option>Concise</option></select></div><div className="field"><label htmlFor="follow-up-subject">Subject</label><input id="follow-up-subject" value={followUpSubject} onChange={e=>setFollowUpSubject(e.target.value)}/></div><div className="field"><label htmlFor="follow-up-body">Draft — review before sending</label><textarea id="follow-up-body" rows={8} value={followUpBody} onChange={e=>setFollowUpBody(e.target.value)}/></div><div className="action-row"><button className="primary compact" onClick={()=>void shareFollowUpDraft()}>Share or copy draft</button><button className="secondary compact" onClick={()=>setShowFollowUpDraft(false)}>Close</button></div></div>}
+            </> : <div className="recordings-empty"><Sparkles size={22}/><strong>Insights are being prepared</strong><span>{notesStatus || "When the intelligence worker finishes, decisions, risks, themes and open questions will appear here."}</span></div>}
+            <div className="action-row" id="notes-actions"><button className="primary compact" onClick={()=>void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15}/>{notes ? "Regenerate intelligence" : "Generate intelligence"}</button>{notesJob && <span className={`job-state ${notesJob.status}`}>{notesJob.status}</span>}</div>
+          </div>}
+
+          {meetingDetailTab === "actions" && <div className="meeting-detail-content">
+            <h4>Actions from this meeting</h4>
+            {notes?.action_items?.length ? <div className="notes-columns">{notes.action_items.map((item,i)=><article className="notes-summary" key={i}><strong>{item.text}</strong><p>{item.owner ? `Owner: ${item.owner}` : "Owner not assigned"}{item.due_date ? ` · Due ${item.due_date}` : ""}</p></article>)}</div> : <div className="recordings-empty"><Check size={22}/><strong>No action items extracted yet</strong><span>Action items identified by meeting intelligence will be listed here.</span></div>}
+            <p className="muted">Use the workspace Actions area to assign, track and complete follow-ups.</p><Link className="secondary compact" href="/actions">Open action tracker</Link>
+          </div>}
+
+          {meetingDetailTab === "transcript" && <div className="meeting-detail-content">
+            {meeting.segments.length > 0 && meeting.speakers.length === 0 && <p role="status" aria-live="polite">Speaker labels are unavailable for this recording. The transcript is still available.</p>}
+            {editingTranscript ? <div className="field"><label htmlFor="transcript-edit">Edit transcript</label><textarea id="transcript-edit" value={transcriptDraft} onChange={e=>setTranscriptDraft(e.target.value)} rows={16}/><div className="action-row"><button className="primary compact" onClick={()=>void saveTranscript()} disabled={busy || !transcriptDraft.trim()}>Save transcript</button><button className="secondary compact" onClick={()=>{setTranscriptDraft(meeting.transcript || "");setEditingTranscript(false);}}>Cancel</button></div></div> : <><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div><div className="action-row"><button className="secondary compact" onClick={()=>setEditingTranscript(true)} disabled={!meeting.transcript}>Edit transcript</button></div></>}
+          </div>}
+
+          {meetingDetailTab === "audio" && <div className="meeting-detail-content">
+            <div className="action-row"><button className="secondary compact" type="button" onClick={()=>void downloadMeetingAudio()} disabled={busy}><Headphones size={15}/> Load original audio</button></div>
+            {audioPlayerUrl ? <div className="clip-panel"><audio ref={audioPlayerRef} controls preload="metadata" aria-label="Original meeting audio player" src={audioPlayerUrl} onTimeUpdate={event=>setPlaybackSeconds(event.currentTarget.currentTime)} onError={()=>setClipStatus("The secure audio link may have expired. Load original audio again to refresh it.")}/><p className="muted">Playback position: {playbackSeconds.toFixed(1)} seconds</p></div> : <p className="muted">Original audio is loaded only when requested.</p>}
+            <section className="clip-panel"><h4>Bookmarks</h4><button className="secondary compact" type="button" onClick={()=>void addBookmark()} disabled={markBusy || !audioPlayerUrl}>Bookmark current position · {playbackSeconds.toFixed(1)}s</button>
+              {meetingMarks.length ? meetingMarks.map(mark=><div className="action-row" key={mark.id}><button className="secondary compact" onClick={()=>jumpToBookmark(mark.start_seconds)}>{mark.label || "Bookmark"} · {mark.start_seconds.toFixed(1)}s</button><button className="secondary compact" onClick={()=>void deleteBookmark(mark.id)} disabled={markBusy}>Delete</button></div>) : <p className="muted">No bookmarks saved.</p>}
+            </section>
+            <section className="clip-panel"><h4>Audio highlights</h4><p className="muted">Create and share a non-destructive clip from this recording.</p><form className="clip-create-form" onSubmit={createAudioClip}><div className="field"><label htmlFor="clip-label">Highlight name</label><input id="clip-label" value={clipLabel} onChange={e=>setClipLabel(e.target.value)} maxLength={160} required placeholder="e.g. Product decision"/></div><div className="form-row"><div className="field"><label htmlFor="clip-start">Start (seconds)</label><input id="clip-start" type="number" min="0" step="0.1" value={clipStartSeconds} onChange={e=>setClipStartSeconds(e.target.value)} required/></div><div className="field"><label htmlFor="clip-end">End (seconds)</label><input id="clip-end" type="number" min="0.1" step="0.1" value={clipEndSeconds} onChange={e=>setClipEndSeconds(e.target.value)} required/></div></div><button className="primary compact" type="submit" disabled={clipBusy || !clipLabel.trim()}>Create WAV highlight</button></form>
+              {clipStatus && <p role="status" className="clip-status">{clipStatus}</p>}{audioClips.length ? <div className="clip-list">{audioClips.map(clip=><div className="clip-row" key={clip.id}><div><strong>{clip.label}</strong><small>{(clip.start_ms/1000).toFixed(1)}s–{(clip.end_ms/1000).toFixed(1)}s · {clip.status}</small></div><div className="action-row">{clip.status==="ready" && <button className="secondary compact" onClick={()=>void shareAudioClip(clip.id)}>Share link</button>}{clip.download_url && <a className="secondary compact" href={clip.download_url} target="_blank" rel="noreferrer">Download</a>}<button className="secondary compact" onClick={()=>void deleteAudioClip(clip.id)} disabled={clipBusy}>Delete</button></div></div>)}</div> : <p className="clip-empty">No named highlights saved yet.</p>}
+            </section>
+          </div>}
+
+          <details className="meeting-detail-settings"><summary>Meeting settings & organisation</summary>
+            <div className="meeting-settings-grid">
+              <div className="field"><label htmlFor="meeting-folder">Folder</label><select id="meeting-folder" value={selectedFolderId || ""} onChange={e=>void assignFolder(e.target.value)} disabled={organizationBusy}><option value="">Unfiled</option>{folders.map(folder=><option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></div>
+              <form className="field" onSubmit={createFolder}><label htmlFor="new-folder">Create folder</label><div className="action-row"><input id="new-folder" value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} placeholder="Folder name"/><button className="secondary compact" type="submit" disabled={organizationBusy || !newFolderName.trim()}>Create</button></div></form>
             </div>
-          )}
-          <form className="action-row" onSubmit={createNotesTemplate}>
-            <div className="field"><label htmlFor="new-template-name">{editingTemplateId ? "Edit custom template" : "Create custom template"}</label><input id="new-template-name" value={newTemplateName} onChange={(e) => setNewTemplateName(e.target.value)} placeholder="Template name" /></div>
-            <div className="field"><label htmlFor="new-template-prompt">AI instructions</label><textarea id="new-template-prompt" rows={3} value={newTemplatePrompt} onChange={(e) => setNewTemplatePrompt(e.target.value)} placeholder="What should the summary focus on?" /></div>
-            <div className="field"><label htmlFor="new-template-sections">Sections</label><input id="new-template-sections" value={newTemplateSections} onChange={(e) => setNewTemplateSections(e.target.value)} placeholder="Key points, Decisions, Risks" /></div>
-            <button className="secondary compact" type="submit" disabled={busy || !newTemplateName.trim() || !newTemplatePrompt.trim()}>{editingTemplateId ? "Save changes" : "Create template"}</button>
-            {editingTemplateId && <button className="secondary compact" type="button" onClick={cancelEditNotesTemplate} disabled={busy}>Cancel</button>}
-          </form>
-          <section className="notes-panel">
-            <h4>My notes</h4>
-            <form className="action-row" onSubmit={saveHumanNote}>
-              <div className="field"><label htmlFor="human-note">Personal meeting note</label><textarea id="human-note" value={humanNoteDraft} onChange={(e) => setHumanNoteDraft(e.target.value)} rows={3} placeholder="Capture your own observations or follow-ups." /></div>
-              <button className="secondary compact" type="submit" disabled={humanNotesBusy || !humanNoteDraft.trim()}>{humanNotesBusy ? "Saving…" : "Save note"}</button>
-            </form>
-            {humanNotes.map((note) => <p key={note.id} className="notes-summary">{note.start_seconds !== null ? `${note.start_seconds.toFixed(1)}s · ` : ""}{note.body}</p>)}
-          </section>
-          <div className="action-row" id="notes-actions"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> View saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate meeting notes"}</button></div>{notesStatus && <p className="muted">{notesStatus}</p>}{notesJob && (notesJob.status === "queued" || notesJob.status === "processing") && <div className="job-status"><div className="job-status-head"><span>Meeting notes job</span><span className={`job-state ${notesJob.status}`}>{notesJob.status === "queued" ? "Queued" : "Generating"}</span></div><p className="muted">Your configured notes worker is processing this request. You can continue using Android or web.</p></div>}</section>}
-        {notes && <section className="panel notes-panel"><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles /></span><div><h3>{notes.title || "Meeting notes"}</h3><p>{notesTemplates.find((item) => item.id === selectedNotesTemplateId)?.name || "AI-generated meeting intelligence"}</p></div></div><span className="step-label">MEETING NOTES</span></div><h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
-          {notes.sections && notes.sections.length > 0 ? (
-            <div className="notes-columns">
-              {notes.sections.map((section) => <div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item, index) => <li key={index}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}
+            <div className="action-row">{tags.map(tag=>{const selected=meetingTags.some(item=>item.id===tag.id);return <button key={tag.id} className={selected ? "primary compact" : "secondary compact"} onClick={()=>void toggleTag(tag)} disabled={organizationBusy}>{selected ? "✓ " : ""}{tag.name}</button>;})}</div>
+            <form className="action-row" onSubmit={createTag}><div className="field"><label htmlFor="new-tag">Create tag</label><input id="new-tag" value={newTagName} onChange={e=>setNewTagName(e.target.value)} placeholder="Tag name"/></div><button className="secondary compact" type="submit" disabled={organizationBusy || !newTagName.trim()}>Add tag</button></form>
+            <div className="meeting-settings-grid">
+              <div className="field"><label htmlFor="notes-template">Summary template</label><select id="notes-template" value={selectedNotesTemplateId} onChange={e=>void selectNotesTemplate(e.target.value)} disabled={busy}>{notesTemplates.map(template=><option key={template.id} value={template.id}>{template.name}</option>)}</select></div>
+              <div className="field"><label htmlFor="notes-tone">Notes tone</label><select id="notes-tone" value={notesTone} onChange={e=>setNotesTone(e.target.value as typeof notesTone)} disabled={busy}><option value="professional">Professional</option><option value="concise">Concise</option><option value="warm">Warm</option><option value="executive">Executive</option></select></div>
+              <div className="field"><label htmlFor="notes-output-language">Output language</label><select id="notes-output-language" value={notesOutputLanguage} onChange={e=>setNotesOutputLanguage(e.target.value as typeof notesOutputLanguage)} disabled={busy}><option value="auto">Same as transcript</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div>
             </div>
-          ) : (
-            <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Action items</h4><ul>{notes.action_items.map((item, i) => <li key={i}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item, i) => <li key={i}>{timestampedNoteText(item)}</li>)}</ul></div></div>
-          )}
-          <div className="action-row">
-            <button className="secondary compact" onClick={() => buildFollowUpDraft("Professional")}>Draft follow-up email or message</button>
-          </div>
-          {showFollowUpDraft && (
-            <div className="follow-up-draft">
-              <div className="field">
-                <label htmlFor="follow-up-tone">Tone</label>
-                <select id="follow-up-tone" value={followUpTone} onChange={(e) => {
-                  const tone = e.target.value as "Professional" | "Warm" | "Concise";
-                  setFollowUpTone(tone);
-                  buildFollowUpDraft(tone);
-                }}>
-                  <option>Professional</option><option>Warm</option><option>Concise</option>
-                </select>
-              </div>
-              <div className="field"><label htmlFor="follow-up-subject">Subject</label><input id="follow-up-subject" value={followUpSubject} onChange={(e) => setFollowUpSubject(e.target.value)} /></div>
-              <div className="field"><label htmlFor="follow-up-body">Draft — review before sending</label><textarea id="follow-up-body" rows={9} value={followUpBody} onChange={(e) => setFollowUpBody(e.target.value)} /></div>
-              <div className="action-row"><button className="primary compact" onClick={() => void shareFollowUpDraft()}>Share or copy draft</button><button className="secondary compact" onClick={() => setShowFollowUpDraft(false)}>Close</button></div>
-            </div>
-          )}
+            <h4>Custom intelligence templates</h4>
+            <div className="notes-columns">{notesTemplates.filter(template=>!template.is_builtin && template.owner_id).map(template=><div className="notes-summary" key={template.id}><strong>{template.name}</strong><div className="action-row"><button className="secondary compact" type="button" onClick={()=>beginEditNotesTemplate(template)} disabled={busy}>Edit</button><button className="secondary compact" type="button" onClick={()=>setTemplatePendingDelete(template)} disabled={busy}>Delete</button></div></div>)}</div>
+            {templatePendingDelete && <div className="panel" role="alertdialog" aria-labelledby="delete-template-title" aria-describedby="delete-template-description"><h4 id="delete-template-title">Delete custom template?</h4><p id="delete-template-description">Delete this custom template? This cannot be undone. Built-in templates cannot be deleted.</p><div className="action-row"><button className="secondary compact" type="button" onClick={()=>setTemplatePendingDelete(null)} disabled={busy}>Cancel</button><button className="primary compact" type="button" onClick={()=>void deleteNotesTemplate(templatePendingDelete)} disabled={busy}>Confirm delete</button></div></div>}
+            <form className="meeting-template-form" onSubmit={createNotesTemplate}><div className="field"><label htmlFor="new-template-name">{editingTemplateId ? "Edit custom template" : "Create custom template"}</label><input id="new-template-name" value={newTemplateName} onChange={e=>setNewTemplateName(e.target.value)} placeholder="Template name"/></div><div className="field"><label htmlFor="new-template-prompt">AI instructions</label><textarea id="new-template-prompt" rows={3} value={newTemplatePrompt} onChange={e=>setNewTemplatePrompt(e.target.value)} placeholder="What should the summary focus on?"/></div><div className="field"><label htmlFor="new-template-sections">Sections</label><input id="new-template-sections" value={newTemplateSections} onChange={e=>setNewTemplateSections(e.target.value)} placeholder="Key points, Decisions, Risks"/></div><div className="action-row"><button className="secondary compact" type="submit" disabled={busy || !newTemplateName.trim() || !newTemplatePrompt.trim()}>{editingTemplateId ? "Save changes" : "Create template"}</button>{editingTemplateId && <button className="secondary compact" type="button" onClick={cancelEditNotesTemplate} disabled={busy}>Cancel</button>}</div></form>
+          </details>
         </section>}
         </>}
 
