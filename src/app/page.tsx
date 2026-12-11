@@ -1129,14 +1129,27 @@ export default function Home() {
         setJob(updated);
         if (updated.status === "succeeded" && updated.meeting_id) {
           await syncPendingBrowserNotes(updated.job_id, updated.meeting_id, token);
-          const [detail, savedNotes] = await Promise.all([
+          const [detail, savedNotes, intelligenceStatus] = await Promise.all([
             apiRequest<MeetingDetail>(`/api/v1/meetings/${updated.meeting_id}`, token),
             apiRequest<WorkspaceHumanNote[]>(`/api/v1/library/meetings/${updated.meeting_id}/human-notes`, token),
+            apiRequest<MeetingNotesJob>(`/api/v1/meetings/${updated.meeting_id}/notes/status?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token).catch(() => null),
           ]);
           if (active) {
             setMeeting(detail);
             setMeetingId(detail.meeting_id);
             setHumanNotes(savedNotes);
+            if (intelligenceStatus && intelligenceStatus.status !== "not_started") {
+              setNotesJob(intelligenceStatus);
+              setNotesStatus(
+                intelligenceStatus.status === "queued" || intelligenceStatus.status === "processing"
+                  ? "Meeting intelligence is generating automatically…"
+                  : intelligenceStatus.status === "succeeded"
+                    ? "Meeting intelligence is ready."
+                    : "Automatic intelligence generation failed. " + (intelligenceStatus.error_code || ""),
+              );
+            } else {
+              setNotesStatus("Transcript ready. Waiting for the intelligence worker to pick up this meeting…");
+            }
             void loadRecordings();
           }
         }
