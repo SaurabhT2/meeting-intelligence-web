@@ -51,8 +51,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.goto("/");
     await page.waitForTimeout(500);
     expect(homeRequests, "Home must not preload meeting-library or workflow data").toEqual([]);
-    await expect(page.getByRole("link", { name: "New", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Prior", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "New meeting", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Prior meetings", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Prior meetings" })).toHaveCount(0);
     await expect(page.getByLabel("Meeting ID")).toHaveCount(0);
     await expect(page.getByText("Library overview, search and filters")).toHaveCount(0);
@@ -64,7 +64,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     const homeCards = page.locator(".home-launch-card");
     expect(await homeCards.count()).toBe(2);
     const cardText = await homeCards.allTextContents();
-    expect(cardText.map((value) => value.trim())).toEqual(["New", "Prior"]);
+    expect(cardText.map((value) => value.trim())).toEqual(["New meeting", "Prior meetings"]);
     expect(await page.locator(".home-launch-grid").evaluate((element) =>
       getComputedStyle(element).gridTemplateColumns.split(" ").length,
     )).toBe(2);
@@ -77,7 +77,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     expect(commandCenterBounds).not.toBeNull();
     expect(commandCenterBounds!.y - cardBounds[0].bottom).toBeGreaterThan(100);
 
-    await page.getByRole("link", { name: "New", exact: true }).click();
+    await page.getByRole("link", { name: "New meeting", exact: true }).click();
     await expect(page).toHaveURL(/new$/);
     await expect(page.locator(".command-center")).toBeVisible();
     await expect(page.locator(".command-center")).toHaveCount(1);
@@ -361,7 +361,7 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await page.locator("details.meeting-detail-settings > summary").click();
     await page.getByLabel("Create custom template").fill("E2E Custom Template");
     await page.getByLabel("AI instructions").fill("Focus on decisions");
-    await page.getByLabel("Sections").fill("Decisions");
+    await page.locator("#new-template-sections").fill("Decisions");
     await page.getByRole("button", { name: "Create template" }).click();
     await expect.poll(() => createCount).toBe(1);
     await expect(page.locator(".notes-summary").filter({ hasText: "E2E Custom Template" }).first()).toBeVisible();
