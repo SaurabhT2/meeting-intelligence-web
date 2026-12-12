@@ -1172,6 +1172,7 @@ export default function Home() {
         );
         if (!active) return;
         if (status.status === "not_started") {
+          setNotesJob(status);
           setNotesStatus("Transcript ready. Waiting for automatic meeting intelligence processing…");
         } else if (status.status === "queued" || status.status === "processing") {
           setNotesJob(status);
