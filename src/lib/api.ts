@@ -22,6 +22,12 @@ export type MeetingNotes = {
   decisions: Array<{ text: string; rationale?: string | null; start_seconds?: number | null }>;
   action_items: Array<{ text: string; owner?: string | null; due_date?: string | null; status: string; start_seconds?: number | null }>;
   open_questions: Array<{ text: string; start_seconds?: number | null }>;
+  themes?: Array<{ text: string; start_seconds?: number | null }>;
+  risks?: Array<{ text: string; start_seconds?: number | null }>;
+  opportunities?: Array<{ text: string; start_seconds?: number | null }>;
+  stakeholder_positions?: Array<{ text: string; start_seconds?: number | null }>;
+  recommendations?: Array<{ text: string; start_seconds?: number | null }>;
+  suggested_actions?: Array<{ text: string; start_seconds?: number | null }>;
   participants: string[];
   generation_tone?: "professional" | "concise" | "warm" | "executive";
   generation_language?: "auto" | "en" | "hi" | "zh" | "ja" | "ko";
