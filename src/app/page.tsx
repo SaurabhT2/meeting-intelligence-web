@@ -1157,50 +1157,46 @@ export default function Home() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [token, job, loadRecordings, syncPendingBrowserNotes]);
 
-  const submitNotesGeneration = async (regenerate = false) => {
-    if (!token || !meeting) return;
-    setBusy(true); setError(""); setNotesStatus("Submitting notes request to the local PC agent…");
-    try {
-      const result = await apiRequest<MeetingNotesJob>(`/api/v1/meetings/${activeMeetingId}/notes`, token, {
-        method: "POST", body: JSON.stringify({
-          regenerate,
-          template_id: selectedNotesTemplateId,
-          tone: notesTone,
-          output_language: notesOutputLanguage,
-        }),
-      });
-      setNotesJob(result);
-      if (result.status === "succeeded") {
-        const saved = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
-        setNotes(saved.notes);
-        setNotesStatus("Notes saved to your shared workspace.");
-      } else if (result.status === "queued" || result.status === "processing") {
-        setNotesStatus("Queued on your PC. This page will update when notes are ready.");
-      } else if (result.status === "failed") {
-        setNotesStatus("Notes generation failed. " + (result.error_code || ""));
-      }
-    } catch (e) {
-      setNotesStatus("");
-      setError(e instanceof Error ? e.message : "Notes generation could not be queued.");
-    } finally { setBusy(false); }
-  };
-
-  const generateNotes = (regenerate = false) => {
-    void submitNotesGeneration(regenerate);
-  };
-
-  const getNotes = async () => {
-    if (!token || !meeting) return;
-    setBusy(true); setError("");
-    try {
-      const result = await apiRequest<NotesResponse>(`/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`, token);
-      setNotes(result.notes);
-      setNotesStatus("Saved notes are available across your devices.");
-    } catch (e) { setError(e instanceof Error ? e.message : "No saved notes found."); }
-    finally { setBusy(false); }
-  };
-
   const activeMeetingId = meeting?.meeting_id;
+
+  // Automatic enqueue can occur just after transcription commits. Keep checking the durable
+  // status endpoint until the notes job appears, then the job-specific poll below takes over.
+  useEffect(() => {
+    if (!token || !activeMeetingId || notes || (notesJob && notesJob.status !== "not_started")) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const status = await apiRequest<MeetingNotesJob>(
+          `/api/v1/meetings/${activeMeetingId}/notes/status?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`,
+          token,
+        );
+        if (!active) return;
+        if (status.status === "not_started") {
+          setNotesJob(status);
+          setNotesStatus("Transcript ready. Waiting for automatic meeting intelligence processing…");
+        } else if (status.status === "queued" || status.status === "processing") {
+          setNotesJob(status);
+          setNotesStatus(status.status === "queued" ? "Meeting intelligence queued automatically…" : "Meeting intelligence is generating automatically…");
+        } else if (status.status === "succeeded") {
+          const saved = await apiRequest<NotesResponse>(
+            `/api/v1/meetings/${activeMeetingId}/notes?template_id=${encodeURIComponent(selectedNotesTemplateId)}&tone=${notesTone}&output_language=${notesOutputLanguage}`,
+            token,
+          );
+          if (active) {
+            setNotes(saved.notes);
+            setNotesJob(status);
+            setNotesStatus("Meeting intelligence is ready.");
+          }
+        } else {
+          setNotesJob(status);
+          setNotesStatus("Automatic meeting intelligence failed. " + (status.error_code || "Please check the processing worker."));
+        }
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "Unable to check automatic meeting intelligence status.");
+      }
+    }, 5000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [token, activeMeetingId, notes, notesJob, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
   useEffect(() => {
     if (!token || !activeMeetingId || !notesJob?.job_id ||
@@ -2116,7 +2112,7 @@ export default function Home() {
                 })}
                 <small>Corrections are saved to this meeting and shared across your devices. Original transcript and diarization data remain unchanged.</small>
               </div>}
-              <div className="action-row"><button className="secondary compact" onClick={getNotes} disabled={busy}><FileText size={15} /> Load saved notes</button><button className="primary compact" onClick={() => void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15} /> {notes ? "Regenerate notes" : "Generate notes"}</button></div></div>}
+            </div>}
           </section>
           <details className="prior-meeting-tools">
             <summary>Library overview, search and filters</summary>
@@ -2437,7 +2433,7 @@ export default function Home() {
                 <div><h4>Decisions</h4><ul>{notes.decisions?.length ? notes.decisions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No decisions captured.</li>}</ul></div>
                 <div><h4>Action items</h4><ul>{notes.action_items?.length ? notes.action_items.map((item,i)=><li key={i}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>) : <li className="muted">No action items captured.</li>}</ul></div>
               </div>
-            </> : <div className="recordings-empty"><Sparkles size={22}/><strong>{notesJob?.status === "queued" ? "Intelligence queued" : notesJob?.status === "processing" ? "Generating intelligence" : "Meeting intelligence is not ready yet"}</strong><span>{notesStatus || "The transcript is available. Generate or load meeting intelligence when your processing worker is ready."}</span><button className="primary compact" type="button" onClick={() => void generateNotes(false)} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15}/> Generate intelligence</button></div>}
+            </> : <div className="recordings-empty"><Sparkles size={22}/><strong>{notesJob?.status === "queued" ? "Intelligence queued" : notesJob?.status === "processing" ? "Generating intelligence" : "Meeting intelligence is being prepared"}</strong><span>{notesStatus || "Your transcript is ready. Meeting intelligence will appear here automatically when processing completes."}</span></div>}
             <section className="notes-panel">
               <h4>My notes</h4>
               <form className="action-row" onSubmit={saveHumanNote}><div className="field"><label htmlFor="human-note">Personal meeting note</label><textarea id="human-note" value={humanNoteDraft} onChange={(e)=>setHumanNoteDraft(e.target.value)} rows={3} placeholder="Capture your own observations or follow-ups."/></div><button className="secondary compact" type="submit" disabled={humanNotesBusy || !humanNoteDraft.trim()}>{humanNotesBusy ? "Saving…" : "Save note"}</button></form>
@@ -2446,13 +2442,13 @@ export default function Home() {
           </div>}
 
           {meetingDetailTab === "insights" && <div className="meeting-detail-content">
-            {notes ? <><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles/></span><div><h3>{notes.title || "Meeting intelligence"}</h3><p>{notesTemplates.find(item=>item.id===selectedNotesTemplateId)?.name || "AI-generated insights"}</p></div></div><button className="secondary compact" onClick={getNotes} disabled={busy}>Refresh</button></div>
+            {notes ? <><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles/></span><div><h3>{notes.title || "Meeting intelligence"}</h3><p>{notesTemplates.find(item=>item.id===selectedNotesTemplateId)?.name || "AI-generated insights"}</p></div></div></div>
               <h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
               {notes.sections?.length ? <div className="notes-columns">{notes.sections.map(section=><div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item,index)=><li key={index}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}</div> : <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div></div>}
               <div className="action-row"><button className="secondary compact" onClick={()=>buildFollowUpDraft("Professional")}>Draft follow-up</button></div>
               {showFollowUpDraft && <div className="follow-up-draft"><div className="field"><label htmlFor="follow-up-tone">Tone</label><select id="follow-up-tone" value={followUpTone} onChange={e=>{const tone=e.target.value as "Professional"|"Warm"|"Concise";setFollowUpTone(tone);buildFollowUpDraft(tone);}}><option>Professional</option><option>Warm</option><option>Concise</option></select></div><div className="field"><label htmlFor="follow-up-subject">Subject</label><input id="follow-up-subject" value={followUpSubject} onChange={e=>setFollowUpSubject(e.target.value)}/></div><div className="field"><label htmlFor="follow-up-body">Draft — review before sending</label><textarea id="follow-up-body" rows={8} value={followUpBody} onChange={e=>setFollowUpBody(e.target.value)}/></div><div className="action-row"><button className="primary compact" onClick={()=>void shareFollowUpDraft()}>Share or copy draft</button><button className="secondary compact" onClick={()=>setShowFollowUpDraft(false)}>Close</button></div></div>}
             </> : <div className="recordings-empty"><Sparkles size={22}/><strong>Insights are being prepared</strong><span>{notesStatus || "When the intelligence worker finishes, decisions, risks, themes and open questions will appear here."}</span></div>}
-            <div className="action-row" id="notes-actions"><button className="primary compact" onClick={()=>void generateNotes(Boolean(notes))} disabled={busy || featureFlags?.meeting_notes !== true}><Sparkles size={15}/>{notes ? "Regenerate intelligence" : "Generate intelligence"}</button>{notesJob && <span className={`job-state ${notesJob.status}`}>{notesJob.status}</span>}</div>
+            <div className="action-row" id="notes-actions" aria-live="polite">{notesJob && <span className={`job-state ${notesJob.status}`}>{notesJob.status}</span>}</div>
           </div>}
 
           {meetingDetailTab === "actions" && <div className="meeting-detail-content">
