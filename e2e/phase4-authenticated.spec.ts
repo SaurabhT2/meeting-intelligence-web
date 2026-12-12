@@ -367,7 +367,8 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
     await detailTabs.getByRole("button", { name: "Insights", exact: true }).click();
     await expect(page.getByText("Insights are being prepared")).toBeVisible();
     await detailTabs.getByRole("button", { name: "Actions", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Actions from this meeting" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Confirmed commitments and assigned actions" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Suggested follow-ups — review before assigning" })).toBeVisible();
     await detailTabs.getByRole("button", { name: "Transcript", exact: true }).click();
     await expect(page.getByText("Transcript unavailable.")).toBeVisible();
     await detailTabs.getByRole("button", { name: "Audio", exact: true }).click();

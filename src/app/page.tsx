@@ -2430,8 +2430,8 @@ export default function Home() {
             {notes ? <>
               <div className="meeting-summary-hero"><span className="step-label">MEETING SUMMARY</span><p>{notes.executive_summary || "No executive summary was generated."}</p></div>
               <div className="notes-columns">
+                <div><h4>Key discussion points</h4><ul>{notes.key_points?.length ? notes.key_points.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No key discussion points captured.</li>}</ul></div>
                 <div><h4>Decisions</h4><ul>{notes.decisions?.length ? notes.decisions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No decisions captured.</li>}</ul></div>
-                <div><h4>Action items</h4><ul>{notes.action_items?.length ? notes.action_items.map((item,i)=><li key={i}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>) : <li className="muted">No action items captured.</li>}</ul></div>
               </div>
             </> : <div className="recordings-empty"><Sparkles size={22}/><strong>{notesJob?.status === "queued" ? "Intelligence queued" : notesJob?.status === "processing" ? "Generating intelligence" : "Meeting intelligence is being prepared"}</strong><span>{notesStatus || "Your transcript is ready. Meeting intelligence will appear here automatically when processing completes."}</span></div>}
             <section className="notes-panel">
@@ -2442,19 +2442,33 @@ export default function Home() {
           </div>}
 
           {meetingDetailTab === "insights" && <div className="meeting-detail-content">
-            {notes ? <><div className="panel-heading"><div><span className="panel-icon violet"><Sparkles/></span><div><h3>{notes.title || "Meeting intelligence"}</h3><p>{notesTemplates.find(item=>item.id===selectedNotesTemplateId)?.name || "AI-generated insights"}</p></div></div></div>
-              <h4>Executive summary</h4><p className="notes-summary">{notes.executive_summary}</p>
-              {notes.sections?.length ? <div className="notes-columns">{notes.sections.map(section=><div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item,index)=><li key={index}>{timestampedNoteText(item)}{item.owner ? ` — ${item.owner}` : ""}{item.due_date ? ` · Due ${item.due_date}` : ""}</li>)}</ul></div>)}</div> : <div className="notes-columns"><div><h4>Key points</h4><ul>{notes.key_points.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Decisions</h4><ul>{notes.decisions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div><div><h4>Open questions</h4><ul>{notes.open_questions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul></div></div>}
+            {notes ? <>
+              <div className="panel-heading"><div><span className="panel-icon violet"><Sparkles/></span><div><h3>What this meeting means</h3><p>Evidence-backed themes, risks and opportunities</p></div></div></div>
+              <div className="notes-columns">
+                <div><h4>Themes</h4><ul>{notes.themes?.length ? notes.themes.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No recurring themes identified.</li>}</ul></div>
+                <div><h4>Risks and blockers</h4><ul>{notes.risks?.length ? notes.risks.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No material risks identified.</li>}</ul></div>
+                <div><h4>Opportunities</h4><ul>{notes.opportunities?.length ? notes.opportunities.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No opportunities identified.</li>}</ul></div>
+                <div><h4>Stakeholder positions</h4><ul>{notes.stakeholder_positions?.length ? notes.stakeholder_positions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No distinct positions captured.</li>}</ul></div>
+                <div><h4>Explicit sentiment</h4><ul>{notes.sentiment_observations?.length ? notes.sentiment_observations.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No explicit sentiment statements captured.</li>}</ul></div>
+                <div><h4>Recommendations</h4><ul>{notes.recommendations?.length ? notes.recommendations.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No recommendations generated.</li>}</ul></div>
+                <div><h4>Open questions</h4><ul>{notes.open_questions?.length ? notes.open_questions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No open questions captured.</li>}</ul></div>
+              </div>
+              {notes.sections?.length ? <section className="notes-panel"><h4>Template-specific analysis</h4><div className="notes-columns">{notes.sections.map(section=><div key={section.key}><h4>{section.heading}</h4><ul>{section.items.map((item,index)=><li key={index}>{timestampedNoteText(item)}</li>)}</ul></div>)}</div></section> : null}
               <div className="action-row"><button className="secondary compact" onClick={()=>buildFollowUpDraft("Professional")}>Draft follow-up</button></div>
               {showFollowUpDraft && <div className="follow-up-draft"><div className="field"><label htmlFor="follow-up-tone">Tone</label><select id="follow-up-tone" value={followUpTone} onChange={e=>{const tone=e.target.value as "Professional"|"Warm"|"Concise";setFollowUpTone(tone);buildFollowUpDraft(tone);}}><option>Professional</option><option>Warm</option><option>Concise</option></select></div><div className="field"><label htmlFor="follow-up-subject">Subject</label><input id="follow-up-subject" value={followUpSubject} onChange={e=>setFollowUpSubject(e.target.value)}/></div><div className="field"><label htmlFor="follow-up-body">Draft — review before sending</label><textarea id="follow-up-body" rows={8} value={followUpBody} onChange={e=>setFollowUpBody(e.target.value)}/></div><div className="action-row"><button className="primary compact" onClick={()=>void shareFollowUpDraft()}>Share or copy draft</button><button className="secondary compact" onClick={()=>setShowFollowUpDraft(false)}>Close</button></div></div>}
-            </> : <div className="recordings-empty"><Sparkles size={22}/><strong>Insights are being prepared</strong><span>{notesStatus || "When the intelligence worker finishes, decisions, risks, themes and open questions will appear here."}</span></div>}
+            </> : <div className="recordings-empty"><Sparkles size={22}/><strong>Insights are being prepared</strong><span>{notesStatus || "Evidence-backed themes, risks, opportunities and recommendations will appear here."}</span></div>}
             <div className="action-row" id="notes-actions" aria-live="polite">{notesJob && <span className={`job-state ${notesJob.status}`}>{notesJob.status}</span>}</div>
           </div>}
 
           {meetingDetailTab === "actions" && <div className="meeting-detail-content">
-            <h4>Actions from this meeting</h4>
-            {notes?.action_items?.length ? <div className="notes-columns">{notes.action_items.map((item,i)=><article className="notes-summary" key={i}><strong>{item.text}</strong><p>{item.owner ? `Owner: ${item.owner}` : "Owner not assigned"}{item.due_date ? ` · Due ${item.due_date}` : ""}</p></article>)}</div> : <div className="recordings-empty"><Check size={22}/><strong>No action items extracted yet</strong><span>Action items identified by meeting intelligence will be listed here.</span></div>}
-            <p className="muted">Use the workspace Actions area to assign, track and complete follow-ups.</p><Link className="secondary compact" href="/actions">Open action tracker</Link>
+            <h4>Confirmed commitments and assigned actions</h4>
+            {notes?.action_items?.length ? <div className="notes-columns">{notes.action_items.map((item,i)=><article className="notes-summary" key={i}><strong>{timestampedNoteText(item)}</strong><p>{item.owner ? `Owner: ${item.owner}` : "Owner not assigned"}{item.due_date ? ` · Due ${item.due_date}` : ""}</p></article>)}</div> : <div className="recordings-empty"><Check size={22}/><strong>No confirmed actions extracted</strong><span>Only actions explicitly agreed or assigned are listed here.</span></div>}
+            <section className="notes-panel">
+              <h4>Suggested follow-ups — review before assigning</h4>
+              {notes?.suggested_actions?.length ? <ul>{notes.suggested_actions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul> : <p className="muted">No additional follow-ups suggested.</p>}
+            </section>
+            <p className="muted">Suggested follow-ups are not commitments and are not automatically added to your action tracker.</p>
+            <Link className="secondary compact" href="/actions">Open action tracker</Link>
           </div>}
 
           {meetingDetailTab === "transcript" && <div className="meeting-detail-content">
