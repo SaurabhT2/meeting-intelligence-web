@@ -2449,6 +2449,7 @@ export default function Home() {
                 <div><h4>Risks and blockers</h4><ul>{notes.risks?.length ? notes.risks.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No material risks identified.</li>}</ul></div>
                 <div><h4>Opportunities</h4><ul>{notes.opportunities?.length ? notes.opportunities.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No opportunities identified.</li>}</ul></div>
                 <div><h4>Stakeholder positions</h4><ul>{notes.stakeholder_positions?.length ? notes.stakeholder_positions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No distinct positions captured.</li>}</ul></div>
+                <div><h4>Explicit sentiment</h4><ul>{notes.sentiment_observations?.length ? notes.sentiment_observations.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No explicit sentiment statements captured.</li>}</ul></div>
                 <div><h4>Recommendations</h4><ul>{notes.recommendations?.length ? notes.recommendations.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No recommendations generated.</li>}</ul></div>
                 <div><h4>Open questions</h4><ul>{notes.open_questions?.length ? notes.open_questions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No open questions captured.</li>}</ul></div>
               </div>
