@@ -26,6 +26,7 @@ export type MeetingNotes = {
   risks?: Array<{ text: string; start_seconds?: number | null }>;
   opportunities?: Array<{ text: string; start_seconds?: number | null }>;
   stakeholder_positions?: Array<{ text: string; start_seconds?: number | null }>;
+  sentiment_observations?: Array<{ text: string; start_seconds?: number | null }>;
   recommendations?: Array<{ text: string; start_seconds?: number | null }>;
   suggested_actions?: Array<{ text: string; start_seconds?: number | null }>;
   participants: string[];
