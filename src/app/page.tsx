@@ -2462,7 +2462,7 @@ export default function Home() {
 
           {meetingDetailTab === "actions" && <div className="meeting-detail-content">
             <h4>Confirmed commitments and assigned actions</h4>
-            {notes?.action_items?.length ? <div className="notes-columns">{notes.action_items.map((item,i)=><article className="notes-summary" key={i}><strong>{item.text}</strong><p>{item.owner ? `Owner: ${item.owner}` : "Owner not assigned"}{item.due_date ? ` · Due ${item.due_date}` : ""}</p>{item.start_seconds !== null && item.start_seconds !== undefined ? <small>{timestampedNoteText(item)}</small> : null}</article>)}</div> : <div className="recordings-empty"><Check size={22}/><strong>No confirmed actions extracted</strong><span>Only actions explicitly agreed or assigned are listed here.</span></div>}
+            {notes?.action_items?.length ? <div className="notes-columns">{notes.action_items.map((item,i)=><article className="notes-summary" key={i}><strong>{timestampedNoteText(item)}</strong><p>{item.owner ? `Owner: ${item.owner}` : "Owner not assigned"}{item.due_date ? ` · Due ${item.due_date}` : ""}</p></article>)}</div> : <div className="recordings-empty"><Check size={22}/><strong>No confirmed actions extracted</strong><span>Only actions explicitly agreed or assigned are listed here.</span></div>}
             <section className="notes-panel">
               <h4>Suggested follow-ups — review before assigning</h4>
               {notes?.suggested_actions?.length ? <ul>{notes.suggested_actions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>)}</ul> : <p className="muted">No additional follow-ups suggested.</p>}
