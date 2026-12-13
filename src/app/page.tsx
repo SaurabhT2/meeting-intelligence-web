@@ -1188,7 +1188,9 @@ export default function Home() {
       !token ||
       !activeMeetingId ||
       notes ||
-      (notesJob && notesJob.status !== "not_started" && notesJob.status !== "succeeded")
+      (notesJob &&
+        notesJob.status !== "not_started" &&
+        !(notesJob.status === "succeeded" && !notesJob.job_id))
     ) return;
     let active = true;
     const timer = window.setTimeout(async () => {
