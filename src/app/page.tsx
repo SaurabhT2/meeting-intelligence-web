@@ -16,7 +16,6 @@ import {
   type FeatureFlags,
   type MeetingDetail,
   type MeetingNotes,
-  type MeetingNotesArtifact,
   type MeetingNotesJob,
   type TranscriptionJob,
   type TranscriptionProgress,
@@ -40,7 +39,6 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
 import { EngagementCards, WorkspaceHeader } from "@/app/components/WorkspaceShell";
 
-type NotesResponse = MeetingNotesArtifact;
 type SavedMeetingAnswer = {
   id: string;
   title: string;
@@ -1235,11 +1233,13 @@ export default function Home() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [token, activeMeetingId, notes, notesJob, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
+  const activeNotesJobId = notesJob?.job_id;
+
   useEffect(() => {
     if (
       !token ||
       !activeMeetingId ||
-      !notesJob?.job_id ||
+      !activeNotesJobId ||
       (notesJob.status !== "queued" &&
         notesJob.status !== "processing" &&
         !(notesJob.status === "succeeded" && !notes))
@@ -1247,7 +1247,7 @@ export default function Home() {
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
-        const updated = await getMeetingNotesJob(token, activeMeetingId, notesJob.job_id);
+        const updated = await getMeetingNotesJob(token, activeMeetingId, activeNotesJobId);
         if (!active) return;
         setNotesJob(updated);
         if (updated.status === "succeeded") {
@@ -1286,7 +1286,7 @@ export default function Home() {
       }
     }, 2500);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, activeMeetingId, notesJob, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
+  }, [token, activeMeetingId, activeNotesJobId, notesJob, notes, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
   const selectNotesTemplate = async (templateId: string) => {
     setSelectedNotesTemplateId(templateId);
