@@ -1233,16 +1233,18 @@ export default function Home() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [token, activeMeetingId, notes, notesJob, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
-  const activeNotesJobId = notesJob?.job_id;
+  const activeNotesJob = notesJob;
+  const activeNotesJobId = activeNotesJob?.job_id;
 
   useEffect(() => {
     if (
       !token ||
       !activeMeetingId ||
+      !activeNotesJob ||
       !activeNotesJobId ||
-      (notesJob.status !== "queued" &&
-        notesJob.status !== "processing" &&
-        !(notesJob.status === "succeeded" && !notes))
+      (activeNotesJob.status !== "queued" &&
+        activeNotesJob.status !== "processing" &&
+        !(activeNotesJob.status === "succeeded" && !notes))
     ) return;
     let active = true;
     const timer = window.setTimeout(async () => {
@@ -1286,7 +1288,7 @@ export default function Home() {
       }
     }, 2500);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [token, activeMeetingId, activeNotesJobId, notesJob, notes, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
+  }, [token, activeMeetingId, activeNotesJob, activeNotesJobId, notes, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
   const selectNotesTemplate = async (templateId: string) => {
     setSelectedNotesTemplateId(templateId);
