@@ -864,6 +864,12 @@ export default function Home() {
           setNotesJob(status);
           if (status.status === "queued" || status.status === "processing") {
             setNotesStatus("Meeting intelligence is being generated.");
+          } else if (status.status === "succeeded") {
+            setNotesStatus("Meeting intelligence completed. Retrieving the saved result…");
+          } else if (status.status === "cancelled") {
+            setNotesStatus("Meeting intelligence generation was cancelled.");
+          } else if (status.status === "failed") {
+            setNotesStatus("Meeting intelligence generation failed. " + (status.error_code || "Please retry."));
           }
         }
       }
@@ -1178,7 +1184,12 @@ export default function Home() {
   // Automatic enqueue can occur just after transcription commits. Keep checking the durable
   // status endpoint until the notes job appears, then the job-specific poll below takes over.
   useEffect(() => {
-    if (!token || !activeMeetingId || notes || (notesJob && notesJob.status !== "not_started")) return;
+    if (
+      !token ||
+      !activeMeetingId ||
+      notes ||
+      (notesJob && notesJob.status !== "not_started" && notesJob.status !== "succeeded")
+    ) return;
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
@@ -1217,8 +1228,14 @@ export default function Home() {
   }, [token, activeMeetingId, notes, notesJob, selectedNotesTemplateId, notesTone, notesOutputLanguage]);
 
   useEffect(() => {
-    if (!token || !activeMeetingId || !notesJob?.job_id ||
-        (notesJob.status !== "queued" && notesJob.status !== "processing")) return;
+    if (
+      !token ||
+      !activeMeetingId ||
+      !notesJob?.job_id ||
+      (notesJob.status !== "queued" &&
+        notesJob.status !== "processing" &&
+        !(notesJob.status === "succeeded" && !notes))
+    ) return;
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
