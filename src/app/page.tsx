@@ -863,6 +863,17 @@ export default function Home() {
             setNotesStatus("Meeting intelligence is being generated.");
           } else if (status.status === "succeeded") {
             setNotesStatus("Meeting intelligence completed. Retrieving the saved result…");
+            try {
+              const saved = await getMeetingNotesArtifact(token, result.meeting_id, {
+                templateId: status.template_id ?? selectedNotesTemplateId,
+                tone: status.tone ?? notesTone,
+                outputLanguage: status.output_language ?? notesOutputLanguage,
+              });
+              setNotes(saved.notes);
+              setNotesStatus("Meeting intelligence is ready.");
+            } catch {
+              setNotesStatus("Intelligence is complete, but the saved result could not be loaded yet. Retrying automatically…");
+            }
           } else if (status.status === "cancelled") {
             setNotesStatus("Meeting intelligence generation was cancelled.");
           } else if (status.status === "failed") {
