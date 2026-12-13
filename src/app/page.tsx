@@ -2477,7 +2477,7 @@ export default function Home() {
         {isPrior && <>
         {meeting && <section className="panel meeting-detail-panel" id="transcript-detail">
           <div className="panel-heading">
-            <div><span className="panel-icon violet"><BrainCircuit /></span><div><h3>{meeting.title}</h3><p>{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</p></div></div>
+            <div><span className="panel-icon violet"><BrainCircuit /></span><div><h3>{notes?.title || meeting.title}</h3><p>{meeting.source} · {meeting.segments.length} segments · {meeting.speakers.length} speakers</p></div></div>
             <button className="secondary compact" type="button" onClick={() => void deleteCurrentMeeting()} disabled={meetingDeleteBusy}>{meetingDeleteBusy ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Delete meeting</button>
           </div>
           <nav className="meeting-detail-tabs" aria-label="Meeting detail sections">
@@ -2486,7 +2486,7 @@ export default function Home() {
 
           {meetingDetailTab === "overview" && <div className="meeting-detail-content">
             {notes ? <>
-              <div className="meeting-summary-hero"><span className="step-label">MEETING SUMMARY</span><p>{notes.executive_summary || "No executive summary was generated."}</p></div>
+              <div className="meeting-summary-hero"><span className="step-label">MEETING SUMMARY</span><p>{notes.executive_summary || "No executive summary was generated."}</p><p className="muted">Participants: {notes.participants?.length ? notes.participants.join(", ") : "Not identified"}</p></div>
               <div className="notes-columns">
                 <div><h4>Key discussion points</h4><ul>{notes.key_points?.length ? notes.key_points.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No key discussion points captured.</li>}</ul></div>
                 <div><h4>Decisions</h4><ul>{notes.decisions?.length ? notes.decisions.map((item,i)=><li key={i}>{timestampedNoteText(item)}</li>) : <li className="muted">No decisions captured.</li>}</ul></div>
