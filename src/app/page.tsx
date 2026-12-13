@@ -148,7 +148,6 @@ export default function Home() {
   const pendingBrowserNoteSyncRef = useRef<Set<string>>(new Set());
   const [uploadConsent, setUploadConsent] = useState(false);
   const [language, setLanguage] = useState("");
-  const [selectedAsrModel, setSelectedAsrModel] = useState("medium");
   const [customVocabulary, setCustomVocabulary] = useState("");
   const [captureSettingsOpen, setCaptureSettingsOpen] = useState(false);
   const [job, setJob] = useState<TranscriptionJob | null>(null);
@@ -1091,7 +1090,6 @@ export default function Home() {
           content_type: contentType,
           source: "web_upload",
           language: language || null,
-          model: selectedAsrModel,
           initial_prompt: customVocabulary.trim() || null,
         }) },
       );
@@ -2078,7 +2076,7 @@ export default function Home() {
           </div>
         </section>}
         {isNew && <EngagementCards className="content-grid">
-          <section className="panel upload-panel" id="upload"><div className="panel-heading capture-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Record live or upload audio for transcription in your private workspace.</p></div></div><button type="button" className="capture-icon-button capture-heading-settings" title="Capture settings" aria-label="Capture settings" aria-expanded={captureSettingsOpen} onClick={() => setCaptureSettingsOpen(value => !value)}>{captureSettingsOpen ? <X size={19}/> : <Settings2 size={20}/>}</button>{captureSettingsOpen && <div className="capture-settings-popover capture-heading-popover"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><div className="field"><label htmlFor="asr-model">Whisper model</label><select id="asr-model" value={selectedAsrModel} onChange={e => setSelectedAsrModel(e.target.value)}><option value="small">Small</option><option value="medium">Medium (default)</option><option value="large-v3-turbo">Large v3 Turbo</option><option value="large-v3">Large v3</option></select></div><div className="field"><label htmlFor="processing-route">Transcription method</label><select id="processing-route" value="shared_gpu" disabled><option value="shared_gpu">Shared GPU worker (cloud)</option><option value="local" disabled>Local GPU agent (offline)</option></select><small>Local transcription is unavailable while the local GPU agent is offline.</small></div><p className="capture-settings-note">Custom vocabulary is managed in <Link href="/profile">Profile settings</Link>.</p></div>}</div>
+          <section className="panel upload-panel" id="upload"><div className="panel-heading capture-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Record live or upload audio for transcription in your private workspace.</p></div></div><button type="button" className="capture-icon-button capture-heading-settings" title="Capture settings" aria-label="Capture settings" aria-expanded={captureSettingsOpen} onClick={() => setCaptureSettingsOpen(value => !value)}>{captureSettingsOpen ? <X size={19}/> : <Settings2 size={20}/>}</button>{captureSettingsOpen && <div className="capture-settings-popover capture-heading-popover"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><p className="capture-settings-note">Custom vocabulary is managed in <Link href="/profile">Profile settings</Link>.</p></div>}</div>
             <div className="capture-methods-grid">
             <div className="clip-panel" aria-label="Microphone recording">
             <h4>Record using microphone</h4>
