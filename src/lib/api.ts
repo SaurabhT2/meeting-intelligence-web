@@ -137,6 +137,83 @@ export async function apiRequest<T>(path: string, accessToken: string, init: Req
 
 export const apiConfigured = Boolean(apiBase);
 
+export type MeetingNotesArtifact = {
+  meeting_id: string;
+  artifact_id: string;
+  generated_by: string;
+  notes: MeetingNotes;
+  template_id?: string | null;
+  template_name?: string | null;
+};
+
+export type MeetingNotesRequest = {
+  model?: string | null;
+  template_id?: string | null;
+  regenerate?: boolean;
+  tone?: "professional" | "concise" | "warm" | "executive";
+  output_language?: "auto" | "en" | "hi" | "zh" | "ja" | "ko";
+};
+
+export type MeetingNotesProfile = {
+  templateId: string;
+  tone: "professional" | "concise" | "warm" | "executive";
+  outputLanguage: "auto" | "en" | "hi" | "zh" | "ja" | "ko";
+};
+
+function meetingNotesQuery(profile: MeetingNotesProfile): string {
+  const query = new URLSearchParams({
+    template_id: profile.templateId,
+    tone: profile.tone,
+    output_language: profile.outputLanguage,
+  });
+  return query.toString();
+}
+
+export async function requestMeetingNotes(
+  accessToken: string,
+  meetingId: string,
+  request: MeetingNotesRequest,
+): Promise<MeetingNotesJob> {
+  return apiRequest<MeetingNotesJob>(
+    `/api/v1/meetings/${encodeURIComponent(meetingId)}/notes`,
+    accessToken,
+    { method: "POST", body: JSON.stringify(request) },
+  );
+}
+
+export async function getLatestMeetingNotesStatus(
+  accessToken: string,
+  meetingId: string,
+  profile: MeetingNotesProfile,
+): Promise<MeetingNotesJob> {
+  return apiRequest<MeetingNotesJob>(
+    `/api/v1/meetings/${encodeURIComponent(meetingId)}/notes/status?${meetingNotesQuery(profile)}`,
+    accessToken,
+  );
+}
+
+export async function getMeetingNotesJob(
+  accessToken: string,
+  meetingId: string,
+  jobId: string,
+): Promise<MeetingNotesJob> {
+  return apiRequest<MeetingNotesJob>(
+    `/api/v1/meetings/${encodeURIComponent(meetingId)}/notes/jobs/${encodeURIComponent(jobId)}`,
+    accessToken,
+  );
+}
+
+export async function getMeetingNotesArtifact(
+  accessToken: string,
+  meetingId: string,
+  profile: MeetingNotesProfile,
+): Promise<MeetingNotesArtifact> {
+  return apiRequest<MeetingNotesArtifact>(
+    `/api/v1/meetings/${encodeURIComponent(meetingId)}/notes?${meetingNotesQuery(profile)}`,
+    accessToken,
+  );
+}
+
 export type WorkspaceActionItem = {
   id: string;
   owner_id: string;
