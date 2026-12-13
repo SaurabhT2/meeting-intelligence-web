@@ -1208,6 +1208,8 @@ export default function Home() {
           setNotesJob(status);
           setNotesStatus(status.status === "queued" ? "Meeting intelligence queued automatically…" : "Meeting intelligence is generating automatically…");
         } else if (status.status === "succeeded") {
+          setNotesJob(status);
+          setNotesStatus("Meeting intelligence completed. Retrieving the saved result…");
           const saved = await getMeetingNotesArtifact(token, activeMeetingId, {
             templateId: selectedNotesTemplateId,
             tone: notesTone,
@@ -1220,7 +1222,11 @@ export default function Home() {
           }
         } else {
           setNotesJob(status);
-          setNotesStatus("Automatic meeting intelligence failed. " + (status.error_code || "Please check the processing worker."));
+          setNotesStatus(
+            status.status === "cancelled"
+              ? "Meeting intelligence generation was cancelled."
+              : "Meeting intelligence generation failed. " + (status.error_code || "Please retry."),
+          );
         }
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "Unable to check automatic meeting intelligence status.");
