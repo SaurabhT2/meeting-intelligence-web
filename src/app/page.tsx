@@ -224,7 +224,7 @@ export default function Home() {
   const [savedAnswersError, setSavedAnswersError] = useState("");
   const [assistantResult, setAssistantResult] = useState<{
     answer: string;
-    citations: Array<{ evidence_id: string; meeting_id: string; title: string; start_seconds: number | null; end_seconds: number | null; quote: string }>;
+    citations: Array<{ evidence_id: string; meeting_id: string | null; title: string; start_seconds: number | null; end_seconds: number | null; quote: string }>;
     confidence: "high" | "medium" | "low";
     abstained: boolean;
     prompt_version?: string;
@@ -632,7 +632,11 @@ export default function Home() {
     try {
       const meetingIds = assistantResultMeetingIds.length > 0
         ? assistantResultMeetingIds
-        : Array.from(new Set(assistantResult.citations.map((citation) => citation.meeting_id)));
+        : Array.from(new Set(
+          assistantResult.citations
+            .map((citation) => citation.meeting_id)
+            .filter((meetingId): meetingId is string => Boolean(meetingId)),
+        ));
       await apiRequest("/api/v1/assistant/answers", token, {
         method: "POST",
         body: JSON.stringify({
@@ -672,6 +676,7 @@ export default function Home() {
 
   const openAssistantCitation = async (citation: NonNullable<typeof assistantResult>["citations"][number]) => {
     if (!token) return;
+    if (!citation.meeting_id) return;
     if (citation.start_seconds === null) {
       await viewTranscript(citation.meeting_id);
       return;
