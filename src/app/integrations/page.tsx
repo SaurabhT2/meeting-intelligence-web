@@ -186,13 +186,15 @@ export default function IntegrationsPage() {
         artifacts_discovered: number;
         transcripts_ingested: number;
         artifacts_skipped: number;
+        semantic_index_meetings_queued: number;
+        semantic_index_jobs_queued: number;
       }>(
         `/api/v1/meeting-capture/google-meet/connections/${encodeURIComponent(connectionId)}/sync?${query.toString()}`,
         token,
         { method: "POST" },
       );
       setCaptureSyncSummary(
-        `Checked ${result.meetings_processed} meetings · found ${result.artifacts_discovered} transcripts · added ${result.transcripts_ingested} to MI · skipped ${result.artifacts_skipped}.`,
+        `Checked ${result.meetings_processed} meetings · found ${result.artifacts_discovered} transcripts · added ${result.transcripts_ingested} to MI · queued ${result.semantic_index_meetings_queued} meetings for Ask search · skipped ${result.artifacts_skipped}.`,
       );
       setNotice("Google Meet sync completed.");
       await load();
