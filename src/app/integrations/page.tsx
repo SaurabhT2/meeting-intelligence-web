@@ -644,34 +644,32 @@ export default function IntegrationsPage() {
                       <p>{start}</p>
                       <small>{existing ? `Attendee capture: ${existing.status.replaceAll("_", " ")}` : "Not subscribed yet"}</small>
                     </div>
-                    {existing ? (
-                      existing.status === "pending" ? (
-                        <button
-                          className="secondary compact"
-                          onClick={() => void syncCaptureSubscription(existing.id)}
-                          disabled={busy}
-                        >
-                          Check status
-                        </button>
-                      ) : existing.status === "active" ? (
-                        <button
-                          className="secondary compact"
-                          onClick={() => void removeCaptureSubscription(existing.id)}
-                          disabled={busy}
-                        >
-                          Remove capture
-                        </button>
-                      ) : (
-                        <span className="job-state queued">{existing.status.replaceAll("_", " ")}</span>
-                      )
-                    ) : (
+                    {existing?.status === "pending" ? (
+                      <button
+                        className="secondary compact"
+                        onClick={() => void syncCaptureSubscription(existing.id)}
+                        disabled={busy}
+                      >
+                        Check status
+                      </button>
+                    ) : existing?.status === "active" ? (
+                      <button
+                        className="secondary compact"
+                        onClick={() => void removeCaptureSubscription(existing.id)}
+                        disabled={busy}
+                      >
+                        Remove capture
+                      </button>
+                    ) : existing?.status === "expired" || existing?.status === "revoked" || !existing ? (
                       <button
                         className="primary compact"
                         onClick={() => void enableAttendeeCapture(connectedMeet.id, meeting.space_resource_name)}
                         disabled={busy}
                       >
-                        Enable attendee capture
+                        {existing ? "Re-enable attendee capture" : "Enable attendee capture"}
                       </button>
+                    ) : (
+                      <span className="job-state queued">{existing.status.replaceAll("_", " ")}</span>
                     )}
                   </article>
                 );
