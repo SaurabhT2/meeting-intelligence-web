@@ -510,3 +510,10 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
 .meeting-detail-content .recordings-empty{padding:22px 12px;border:1px dashed #dfe6f0;border-radius:10px}
 .meeting-detail-content .recordings-empty .primary{margin-top:4px}
 @media(max-width:700px){.meeting-detail-tabs{margin-bottom:14px}.meeting-detail-tabs button{padding:8px 10px}.meeting-settings-grid{grid-template-columns:1fr}.meeting-detail-content .notes-columns{grid-template-columns:1fr}}
+
+
+/* Keep integration actions usable on narrow mobile screens. */
+@media(max-width:700px){
+  .page-shell .saved-answer-row{grid-template-columns:minmax(0,1fr);}
+  .page-shell .saved-answer-row>button{width:100%;min-height:44px;white-space:normal;justify-self:stretch;}
+}
