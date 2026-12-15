@@ -83,7 +83,7 @@ export default function IntegrationsPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("meeting_capture") !== "connected") return;
-    setNotice("Google Meet connected. You can now sync your meeting transcripts.");
+    void Promise.resolve().then(() => setNotice("Google Meet connected. You can now sync your meeting transcripts."));
     params.delete("meeting_capture");
     const query = params.toString();
     window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
