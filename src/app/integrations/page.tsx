@@ -81,6 +81,15 @@ export default function IntegrationsPage() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("meeting_capture") !== "connected") return;
+    setNotice("Google Meet connected. You can now sync your meeting transcripts.");
+    params.delete("meeting_capture");
+    const query = params.toString();
+    window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, []);
+
+  useEffect(() => {
     if (!supabase) return;
     let active = true;
     void supabase.auth.getSession().then(({ data: result }) => {
