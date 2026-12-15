@@ -31,6 +31,21 @@ type CaptureConnection = {
   external_account_id: string;
   metadata?: Record<string, unknown>;
 };
+type CalendarMeetCandidate = {
+  calendar_event_id: string | null;
+  title: string;
+  start: Record<string, string> | null;
+  end: Record<string, string> | null;
+  space_resource_name: string;
+};
+type CaptureSubscription = {
+  id: string;
+  provider_resource_name: string;
+  workspace_subscription_name: string | null;
+  workspace_operation_name: string | null;
+  status: string;
+  expires_at: string | null;
+};
 type IntegrationConnection = {
   id: string;
   provider: string;
@@ -66,6 +81,9 @@ export default function IntegrationsPage() {
   const [captureProviders, setCaptureProviders] = useState<CaptureProvider[]>([]);
   const [captureConnections, setCaptureConnections] = useState<CaptureConnection[]>([]);
   const [captureSyncSummary, setCaptureSyncSummary] = useState("");
+  const [calendarMeetCandidates, setCalendarMeetCandidates] = useState<CalendarMeetCandidate[]>([]);
+  const [calendarDiscoverySummary, setCalendarDiscoverySummary] = useState("");
+  const [captureSubscriptions, setCaptureSubscriptions] = useState<CaptureSubscription[]>([]);
   const [preferences, setPreferences] = useState<Preferences>({
     timezone: "UTC",
     reminders_enabled: true,
@@ -82,8 +100,12 @@ export default function IntegrationsPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("meeting_capture") !== "connected") return;
-    void Promise.resolve().then(() => setNotice("Google Meet connected. You can now sync your meeting transcripts."));
+    const captureReturn = params.get("meeting_capture");
+    if (!captureReturn) return;
+    const message = captureReturn === "calendar_connected"
+      ? "Read-only Calendar access connected. You can now discover upcoming Google Meet meetings."
+      : "Google Meet connected. You can now sync your meeting transcripts.";
+    void Promise.resolve().then(() => setNotice(message));
     params.delete("meeting_capture");
     const query = params.toString();
     window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
@@ -114,14 +136,19 @@ export default function IntegrationsPage() {
       ]);
       setData(integrations);
       setPreferences(savedPreferences);
-      const [captureDirectory, captureConnectionList] = await Promise.all([
+      const [captureDirectory, captureConnectionList, subscriptionList] = await Promise.all([
         apiRequest<{ providers: CaptureProvider[] }>("/api/v1/meeting-capture/providers", token)
           .catch(() => ({ providers: [] })),
         apiRequest<{ connections: CaptureConnection[] }>("/api/v1/meeting-capture/connections", token)
           .catch(() => ({ connections: [] })),
+        apiRequest<{ subscriptions: CaptureSubscription[] }>(
+          "/api/v1/meeting-capture/google-meet/subscriptions",
+          token,
+        ).catch(() => ({ subscriptions: [] })),
       ]);
       setCaptureProviders(captureDirectory.providers);
       setCaptureConnections(captureConnectionList.connections);
+      setCaptureSubscriptions(subscriptionList.subscriptions);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load integrations.");
     }
@@ -164,6 +191,135 @@ export default function IntegrationsPage() {
       window.location.assign(result.authorization_url);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to start Google Meet authorization.");
+      setBusy(false);
+    }
+  };
+
+
+  const connectGoogleMeetCalendar = async () => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ authorization_url: string }>(
+        "/api/v1/meeting-capture/google-meet/calendar/oauth/start",
+        token,
+        { method: "POST" },
+      );
+      window.location.assign(result.authorization_url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to start read-only Calendar consent.");
+      setBusy(false);
+    }
+  };
+
+  const discoverUpcomingGoogleMeet = async (connectionId: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    setCalendarDiscoverySummary("");
+    setCalendarMeetCandidates([]);
+    try {
+      const timeMin = new Date();
+      const timeMax = new Date(timeMin.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const query = new URLSearchParams({
+        time_min: timeMin.toISOString(),
+        time_max: timeMax.toISOString(),
+        max_results: "100",
+        connection_id: connectionId,
+      });
+      const result = await apiRequest<{
+        meetings: CalendarMeetCandidate[];
+        next_page_token: string | null;
+      }>(
+        `/api/v1/meeting-capture/google-meet/calendar-events?${query.toString()}`,
+        token,
+      );
+      setCalendarMeetCandidates(result.meetings);
+      setCalendarDiscoverySummary(
+        `Found ${result.meetings.length} upcoming Google Meet meetings in the next 30 days.${result.next_page_token ? " More events are available on the next page." : ""}`,
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to discover upcoming Google Meet meetings.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const enableAttendeeCapture = async (connectionId: string, spaceResourceName: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await apiRequest<{
+        subscription: CaptureSubscription;
+        operation_pending: boolean;
+      }>(
+        "/api/v1/meeting-capture/google-meet/subscriptions",
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            connection_id: connectionId,
+            space_resource_name: spaceResourceName,
+          }),
+        },
+      );
+      setNotice(
+        result.operation_pending
+          ? "Google Meet attendee subscription is being created."
+          : "Attendee capture subscription is active for this meeting.",
+      );
+      await load();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Attendee capture is not provisioned for this account yet.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const syncCaptureSubscription = async (subscriptionId: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ subscription: CaptureSubscription; operation_pending: boolean }>(
+        `/api/v1/meeting-capture/google-meet/subscriptions/${encodeURIComponent(subscriptionId)}/sync`,
+        token,
+        { method: "POST" },
+      );
+      setNotice(
+        result.operation_pending
+          ? "Google is still creating the attendee subscription."
+          : "Google Meet attendee subscription status refreshed.",
+      );
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to refresh attendee subscription.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeCaptureSubscription = async (subscriptionId: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest(
+        `/api/v1/meeting-capture/google-meet/subscriptions/${encodeURIComponent(subscriptionId)}`,
+        token,
+        { method: "DELETE" },
+      );
+      setNotice("Google Meet attendee subscription removed.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to remove attendee subscription.");
+    } finally {
       setBusy(false);
     }
   };
@@ -420,6 +576,111 @@ export default function IntegrationsPage() {
           </article>
         ))}
         {captureSyncSummary && <div className="notice"><ShieldCheck size={16} /> {captureSyncSummary}</div>}
+
+        {(() => {
+          const connectedMeet = captureConnections.find(
+            (connection) => connection.provider === "google_meet" && connection.status === "connected",
+          );
+          const calendarConsent = connectedMeet?.granted_scopes.includes(
+            "https://www.googleapis.com/auth/calendar.events.readonly",
+          ) ?? false;
+          return connectedMeet ? (
+            <div className="field-grid">
+              <div>
+                <h3>Attendee meeting discovery</h3>
+                <p className="muted">
+                  Optional, separate read-only Calendar permission. MI reads primary-calendar event details
+                  only to find Google Meet links; it cannot create, edit or delete calendar events.
+                </p>
+              </div>
+              {!calendarConsent ? (
+                <button
+                  className="secondary compact"
+                  onClick={() => void connectGoogleMeetCalendar()}
+                  disabled={busy}
+                >
+                  <CalendarDays size={15} /> Grant read-only Calendar access
+                </button>
+              ) : (
+                <button
+                  className="secondary compact"
+                  onClick={() => void discoverUpcomingGoogleMeet(connectedMeet.id)}
+                  disabled={busy}
+                >
+                  <CalendarDays size={15} /> Find upcoming Meet meetings
+                </button>
+              )}
+              {calendarDiscoverySummary && <div className="notice">{calendarDiscoverySummary}</div>}
+              {calendarMeetCandidates.map((meeting) => {
+                const existing = captureSubscriptions.find(
+                  (subscription) => subscription.provider_resource_name === meeting.space_resource_name,
+                );
+                const start = meeting.start?.dateTime || meeting.start?.date || "Time not specified";
+                return (
+                  <article className="saved-answer-row" key={meeting.calendar_event_id || meeting.space_resource_name}>
+                    <div className="recording-file-icon"><CalendarDays size={18} /></div>
+                    <div className="recording-details">
+                      <strong>{meeting.title}</strong>
+                      <p>{start}</p>
+                      <small>{existing ? `Attendee capture: ${existing.status.replaceAll("_", " ")}` : "Not subscribed yet"}</small>
+                    </div>
+                    {existing ? (
+                      existing.status === "pending" ? (
+                        <button
+                          className="secondary compact"
+                          onClick={() => void syncCaptureSubscription(existing.id)}
+                          disabled={busy}
+                        >
+                          Check status
+                        </button>
+                      ) : (
+                        <button
+                          className="secondary compact"
+                          onClick={() => void removeCaptureSubscription(existing.id)}
+                          disabled={busy || existing.status === "revoked"}
+                        >
+                          {existing.status === "active" ? "Remove capture" : existing.status}
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        className="primary compact"
+                        onClick={() => void enableAttendeeCapture(connectedMeet.id, meeting.space_resource_name)}
+                        disabled={busy}
+                      >
+                        Enable attendee capture
+                      </button>
+                    )}
+                  </article>
+                );
+              })}
+              {captureSubscriptions.length > 0 && (
+                <div className="recording-list">
+                  <strong>Attendee subscriptions</strong>
+                  {captureSubscriptions.map((subscription) => (
+                    <article className="saved-answer-row" key={subscription.id}>
+                      <div className="recording-file-icon"><ShieldCheck size={18} /></div>
+                      <div className="recording-details">
+                        <strong>{subscription.status.replaceAll("_", " ")}</strong>
+                        <p>{subscription.provider_resource_name}</p>
+                        <small>{subscription.expires_at ? `Expires ${new Date(subscription.expires_at).toLocaleString()}` : subscription.workspace_operation_name || "Awaiting provider confirmation"}</small>
+                      </div>
+                      {subscription.status === "pending" && (
+                        <button className="secondary compact" onClick={() => void syncCaptureSubscription(subscription.id)} disabled={busy}>
+                          Check status
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+              <p className="muted">
+                Attendee subscriptions require a platform-provisioned event endpoint. If activation is not
+                configured, MI will report that explicitly and will not silently start capture.
+              </p>
+            </div>
+          ) : null;
+        })()}
         <div className="recording-list">
           {captureProviders.map((provider) => (
             <article className="saved-answer-row" key={provider.provider}>
