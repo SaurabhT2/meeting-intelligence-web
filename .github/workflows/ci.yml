@@ -80,7 +80,7 @@ jobs:
           node-version: 22
 
       - name: Check out API migrations and local Supabase configuration
-        run: git clone --depth 1 https://github.com/SaurabhT2/meeting-intelligence-api.git api
+        run: git clone --depth 1 --branch feat/ask-semantic-intent-planner https://github.com/SaurabhT2/meeting-intelligence-api.git api
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
