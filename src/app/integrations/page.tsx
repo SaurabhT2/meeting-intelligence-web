@@ -5,7 +5,7 @@ import { ArrowLeft, CalendarDays, CircleAlert, Copy, Link2, LoaderCircle, Save, 
 import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 
-import { apiConfigured, apiRequest } from "@/lib/api";
+import { ApiRequestError, apiConfigured, apiRequest } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 
 type Provider = {
@@ -375,7 +375,10 @@ export default function IntegrationsPage() {
       setNotice("Google Meet sync completed.");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Google Meet sync failed.");
+      const diagnostic = cause instanceof ApiRequestError
+        ? `${cause.message} [${cause.code}${cause.requestId ? ` · request ${cause.requestId}` : ""}]`
+        : cause instanceof Error ? cause.message : "Google Meet sync failed.";
+      setError(diagnostic);
     } finally {
       setBusy(false);
     }
