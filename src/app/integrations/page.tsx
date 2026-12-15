@@ -305,6 +305,26 @@ export default function IntegrationsPage() {
     }
   };
 
+
+  const renewCaptureSubscription = async (subscriptionId: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest(
+        `/api/v1/meeting-capture/google-meet/subscriptions/${encodeURIComponent(subscriptionId)}/renew`,
+        token,
+        { method: "POST" },
+      );
+      setNotice("Google Meet attendee subscription renewed.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to renew attendee subscription.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeCaptureSubscription = async (subscriptionId: string) => {
     if (!token) return;
     setBusy(true);
@@ -670,6 +690,11 @@ export default function IntegrationsPage() {
                       {subscription.status === "pending" && (
                         <button className="secondary compact" onClick={() => void syncCaptureSubscription(subscription.id)} disabled={busy}>
                           Check status
+                        </button>
+                      )}
+                      {subscription.status === "active" && (
+                        <button className="secondary compact" onClick={() => void renewCaptureSubscription(subscription.id)} disabled={busy}>
+                          Renew
                         </button>
                       )}
                     </article>
