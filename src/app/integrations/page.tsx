@@ -99,14 +99,18 @@ export default function IntegrationsPage() {
     if (!token) return;
     setError("");
     try {
-      const [integrations, savedPreferences, captureDirectory, captureConnectionList] = await Promise.all([
+      const [integrations, savedPreferences] = await Promise.all([
         apiRequest<IntegrationResponse>("/api/v1/integrations/providers", token),
         apiRequest<Preferences>("/api/v1/notifications/preferences", token),
-        apiRequest<{ providers: CaptureProvider[] }>("/api/v1/meeting-capture/providers", token),
-        apiRequest<{ connections: CaptureConnection[] }>("/api/v1/meeting-capture/connections", token),
       ]);
       setData(integrations);
       setPreferences(savedPreferences);
+      const [captureDirectory, captureConnectionList] = await Promise.all([
+        apiRequest<{ providers: CaptureProvider[] }>("/api/v1/meeting-capture/providers", token)
+          .catch(() => ({ providers: [] })),
+        apiRequest<{ connections: CaptureConnection[] }>("/api/v1/meeting-capture/connections", token)
+          .catch(() => ({ connections: [] })),
+      ]);
       setCaptureProviders(captureDirectory.providers);
       setCaptureConnections(captureConnectionList.connections);
     } catch (cause) {
@@ -388,8 +392,8 @@ export default function IntegrationsPage() {
       <section className="panel">
         <div className="panel-heading">
           <div><span className="panel-icon"><CalendarDays /></span><div><h2>Meeting capture</h2><p>Import provider-generated meeting transcripts into your existing Meeting Intelligence workspace.</p></div></div>
-          <button className="primary compact" onClick={() => void connectGoogleMeet()} disabled={busy}>
-            <Link2 size={15} /> {captureConnections.some((connection) => connection.provider === "google_meet" && connection.status === "connected") ? "Reconnect Google Meet" : "Connect Google Meet"}
+          <button className="primary compact" onClick={() => void connectGoogleMeet()} disabled={busy || !captureProviders.some((provider) => provider.provider === "google_meet" && provider.readiness === "artifacts_available")}>
+            <Link2 size={15} /> {captureProviders.some((provider) => provider.provider === "google_meet" && provider.readiness === "artifacts_available") ? (captureConnections.some((connection) => connection.provider === "google_meet" && connection.status === "connected") ? "Reconnect Google Meet" : "Connect Google Meet") : "Google Meet not configured"}
           </button>
         </div>
         <p className="muted">Google Meet uses a separate read-only permission grant. MI imports structured transcripts only; it does not join meetings, download recordings or enable live media capture.</p>
