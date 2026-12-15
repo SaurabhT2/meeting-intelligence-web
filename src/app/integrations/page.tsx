@@ -14,6 +14,23 @@ type Provider = {
   mode: string;
   status: string;
 };
+type CaptureProvider = {
+  provider: string;
+  display_name: string;
+  readiness: string;
+  supported_modes: string[];
+  available_artifacts: string[];
+  zero_cost_path_verified: boolean;
+  notes: string;
+};
+type CaptureConnection = {
+  id: string;
+  provider: string;
+  status: string;
+  granted_scopes: string[];
+  external_account_id: string;
+  metadata?: Record<string, unknown>;
+};
 type IntegrationConnection = {
   id: string;
   provider: string;
@@ -46,6 +63,9 @@ export default function IntegrationsPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [data, setData] = useState<IntegrationResponse | null>(null);
+  const [captureProviders, setCaptureProviders] = useState<CaptureProvider[]>([]);
+  const [captureConnections, setCaptureConnections] = useState<CaptureConnection[]>([]);
+  const [captureSyncSummary, setCaptureSyncSummary] = useState("");
   const [preferences, setPreferences] = useState<Preferences>({
     timezone: "UTC",
     reminders_enabled: true,
@@ -79,12 +99,16 @@ export default function IntegrationsPage() {
     if (!token) return;
     setError("");
     try {
-      const [integrations, savedPreferences] = await Promise.all([
+      const [integrations, savedPreferences, captureDirectory, captureConnectionList] = await Promise.all([
         apiRequest<IntegrationResponse>("/api/v1/integrations/providers", token),
         apiRequest<Preferences>("/api/v1/notifications/preferences", token),
+        apiRequest<{ providers: CaptureProvider[] }>("/api/v1/meeting-capture/providers", token),
+        apiRequest<{ connections: CaptureConnection[] }>("/api/v1/meeting-capture/connections", token),
       ]);
       setData(integrations);
       setPreferences(savedPreferences);
+      setCaptureProviders(captureDirectory.providers);
+      setCaptureConnections(captureConnectionList.connections);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load integrations.");
     }
@@ -109,6 +133,59 @@ export default function IntegrationsPage() {
       window.location.assign(result.authorization_url);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to start Google Workspace authorization.");
+      setBusy(false);
+    }
+  };
+
+
+  const connectGoogleMeet = async () => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await apiRequest<{ authorization_url: string }>(
+        "/api/v1/meeting-capture/google-meet/oauth/start",
+        token,
+        { method: "POST" },
+      );
+      window.location.assign(result.authorization_url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to start Google Meet authorization.");
+      setBusy(false);
+    }
+  };
+
+  const syncGoogleMeet = async (connectionId: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    setCaptureSyncSummary("");
+    try {
+      const timeMax = new Date();
+      const timeMin = new Date(timeMax.getTime() - 30 * 24 * 60 * 60 * 1000);
+      const query = new URLSearchParams({
+        time_min: timeMin.toISOString(),
+        time_max: timeMax.toISOString(),
+        max_meetings: "100",
+      });
+      const result = await apiRequest<{
+        meetings_processed: number;
+        artifacts_discovered: number;
+        transcripts_ingested: number;
+        artifacts_skipped: number;
+      }>(
+        `/api/v1/meeting-capture/google-meet/connections/${encodeURIComponent(connectionId)}/sync?${query.toString()}`,
+        token,
+        { method: "POST" },
+      );
+      setCaptureSyncSummary(
+        `Checked ${result.meetings_processed} meetings · found ${result.artifacts_discovered} transcripts · added ${result.transcripts_ingested} to MI · skipped ${result.artifacts_skipped}.`,
+      );
+      setNotice("Google Meet sync completed.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Google Meet sync failed.");
+    } finally {
       setBusy(false);
     }
   };
@@ -305,6 +382,42 @@ export default function IntegrationsPage() {
         {data?.connections.some((connection) => ["gmail", "google_calendar"].includes(connection.provider) && connection.status === "connected") && (
           <div className="notice"><ShieldCheck size={16} /> Google Workspace connection active. Account: {String(data.connections.find((connection) => connection.provider === "gmail" && connection.status === "connected")?.external_account_id || data.connections.find((connection) => connection.provider === "google_calendar" && connection.status === "connected")?.external_account_id || "verified Google account")}.</div>
         )}
+      </section>
+
+
+      <section className="panel">
+        <div className="panel-heading">
+          <div><span className="panel-icon"><CalendarDays /></span><div><h2>Meeting capture</h2><p>Import provider-generated meeting transcripts into your existing Meeting Intelligence workspace.</p></div></div>
+          <button className="primary compact" onClick={() => void connectGoogleMeet()} disabled={busy}>
+            <Link2 size={15} /> {captureConnections.some((connection) => connection.provider === "google_meet" && connection.status === "connected") ? "Reconnect Google Meet" : "Connect Google Meet"}
+          </button>
+        </div>
+        <p className="muted">Google Meet uses a separate read-only permission grant. MI imports structured transcripts only; it does not join meetings, download recordings or enable live media capture.</p>
+        {captureConnections.filter((connection) => connection.provider === "google_meet").map((connection) => (
+          <article className="saved-answer-row" key={connection.id}>
+            <div className="recording-file-icon"><ShieldCheck size={18} /></div>
+            <div className="recording-details">
+              <strong>Google Meet · {connection.status}</strong>
+              <p>{String(connection.metadata?.email || connection.external_account_id)}</p>
+              <small>Granted scope: {connection.granted_scopes.includes("https://www.googleapis.com/auth/meetings.space.readonly") ? "Read-only conference and transcript access" : "Required Meet scope not detected"}</small>
+            </div>
+            <button className="secondary compact" onClick={() => void syncGoogleMeet(connection.id)} disabled={busy || connection.status !== "connected"}>Sync last 30 days</button>
+          </article>
+        ))}
+        {captureSyncSummary && <div className="notice"><ShieldCheck size={16} /> {captureSyncSummary}</div>}
+        <div className="recording-list">
+          {captureProviders.map((provider) => (
+            <article className="saved-answer-row" key={provider.provider}>
+              <div className="recording-file-icon"><Link2 size={18} /></div>
+              <div className="recording-details">
+                <strong>{provider.display_name}</strong>
+                <p>{provider.readiness.replaceAll("_", " ")} · {provider.available_artifacts.join(", ") || "No artifacts"}</p>
+                <small>{provider.notes}</small>
+              </div>
+              <span className="job-state queued">{provider.provider === "google_meet" ? "Available with OAuth" : "Not enabled"}</span>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className="panel">
