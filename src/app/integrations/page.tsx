@@ -633,14 +633,16 @@ export default function IntegrationsPage() {
                         >
                           Check status
                         </button>
-                      ) : (
+                      ) : existing.status === "active" ? (
                         <button
                           className="secondary compact"
                           onClick={() => void removeCaptureSubscription(existing.id)}
-                          disabled={busy || existing.status === "revoked"}
+                          disabled={busy}
                         >
-                          {existing.status === "active" ? "Remove capture" : existing.status}
+                          Remove capture
                         </button>
+                      ) : (
+                        <span className="job-state queued">{existing.status.replaceAll("_", " ")}</span>
                       )
                     ) : (
                       <button
