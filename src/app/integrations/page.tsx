@@ -584,21 +584,49 @@ export default function IntegrationsPage() {
           </button>
         </div>
         <p className="muted">Google Meet uses a separate read-only permission grant. MI imports structured transcripts only; it does not join meetings, download recordings or enable live media capture.</p>
-        {captureConnections.filter((connection) => connection.provider === "google_meet").map((connection) => (
-          <article className="saved-answer-row" key={connection.id}>
-            <div className="recording-file-icon"><ShieldCheck size={18} /></div>
-            <div className="recording-details">
-              <strong>Google Meet · {connection.status}</strong>
-              <p>{String(connection.metadata?.email || connection.external_account_id)}</p>
-              <small>Granted scope: {connection.granted_scopes.includes("https://www.googleapis.com/auth/meetings.space.readonly") ? "Read-only conference and transcript access" : "Required Meet scope not detected"}</small>
-            </div>
-            <button className="secondary compact" onClick={() => void syncGoogleMeet(connection.id)} disabled={busy || connection.status !== "connected"}>Sync last 30 days</button>
-          </article>
-        ))}
+        {captureConnections
+          .filter((connection, index, all) => {
+            if (connection.provider !== "google_meet") return false;
+            const email = String(connection.metadata?.email || connection.external_account_id).trim().toLowerCase();
+            return all.findIndex((candidate) =>
+              candidate.provider === "google_meet"
+              && String(candidate.metadata?.email || candidate.external_account_id).trim().toLowerCase() === email,
+            ) === index;
+          })
+          .map((connection) => {
+            const email = String(connection.metadata?.email || connection.external_account_id).trim().toLowerCase();
+            const accountConnections = captureConnections.filter((candidate) =>
+              candidate.provider === "google_meet"
+              && String(candidate.metadata?.email || candidate.external_account_id).trim().toLowerCase() === email,
+            );
+            // Prefer Google's stable subject ID for transcript sync; the email-keyed
+            // legacy row may still carry the separate read-only Calendar grant.
+            const syncConnection = accountConnections.find((candidate) =>
+              candidate.external_account_id.trim().toLowerCase() !== email,
+            ) || connection;
+            const hasMeetScope = accountConnections.some((candidate) =>
+              candidate.granted_scopes.includes("https://www.googleapis.com/auth/meetings.space.readonly"),
+            );
+            return (
+              <article className="saved-answer-row" key={email}>
+                <div className="recording-file-icon"><ShieldCheck size={18} /></div>
+                <div className="recording-details">
+                  <strong>Google Meet · {syncConnection.status}</strong>
+                  <p>{String(syncConnection.metadata?.email || email)}</p>
+                  <small>Granted scope: {hasMeetScope ? "Read-only conference and transcript access" : "Required Meet scope not detected"}</small>
+                </div>
+                <button className="secondary compact" onClick={() => void syncGoogleMeet(syncConnection.id)} disabled={busy || syncConnection.status !== "connected"}>Sync last 30 days</button>
+              </article>
+            );
+          })}
         {captureSyncSummary && <div className="notice"><ShieldCheck size={16} /> {captureSyncSummary}</div>}
 
         {(() => {
           const connectedMeet = captureConnections.find(
+            (connection) => connection.provider === "google_meet"
+              && connection.status === "connected"
+              && connection.granted_scopes.includes("https://www.googleapis.com/auth/calendar.events.readonly"),
+          ) || captureConnections.find(
             (connection) => connection.provider === "google_meet" && connection.status === "connected",
           );
           const calendarConsent = connectedMeet?.granted_scopes.includes(
