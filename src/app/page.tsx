@@ -418,7 +418,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!isNew || !token) return;
-    void loadUpcomingGoogleMeetings();
+    const timer = window.setTimeout(() => void loadUpcomingGoogleMeetings(), 0);
+    return () => window.clearTimeout(timer);
   }, [isNew, token, loadUpcomingGoogleMeetings]);
 
   const featureFlags = token && featureFlagsState?.token === token ? featureFlagsState.flags : null;
