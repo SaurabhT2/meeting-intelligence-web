@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, BrainCircuit, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, UploadCloud, Users, X } from "lucide-react";
+import { Activity, BrainCircuit, CalendarDays, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, UploadCloud, Users, X } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import {
   apiConfigured,
@@ -38,6 +38,24 @@ import {
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import NotificationPreferencesPanel from "@/app/notifications/NotificationPreferencesPanel";
 import { EngagementCards, WorkspaceHeader } from "@/app/components/WorkspaceShell";
+
+type UpcomingGoogleMeet = {
+  calendar_event_id: string | null;
+  title: string;
+  start: Record<string, string> | null;
+  end: Record<string, string> | null;
+  join_url: string;
+  space_resource_name: string;
+};
+
+type MeetingCaptureConnection = {
+  id: string;
+  provider: string;
+  status: string;
+  granted_scopes: string[];
+  external_account_id: string;
+  metadata?: Record<string, unknown>;
+};
 
 type SavedMeetingAnswer = {
   id: string;
@@ -128,6 +146,10 @@ export default function Home() {
   const isPrior = pathname === "/prior";
   const isActions = pathname === "/actions";
   const [session, setSession] = useState<Session | null>(null);
+  const [upcomingMeetings, setUpcomingMeetings] = useState<UpcomingGoogleMeet[]>([]);
+  const [upcomingMeetingsBusy, setUpcomingMeetingsBusy] = useState(false);
+  const [upcomingMeetingsMessage, setUpcomingMeetingsMessage] = useState("");
+  const [calendarConnectionId, setCalendarConnectionId] = useState<string | null>(null);
   const [featureFlagsState, setFeatureFlagsState] = useState<{ token: string; flags: FeatureFlags | null } | null>(null);
   const [email, setEmail] = useState("");
   const [authMessage, setAuthMessage] = useState("");
@@ -345,6 +367,60 @@ export default function Home() {
 
   const token = session?.access_token;
   const sessionId = session?.user.id;
+
+  const loadUpcomingGoogleMeetings = useCallback(async () => {
+    if (!token) return;
+    setUpcomingMeetingsBusy(true);
+    setUpcomingMeetingsMessage("");
+    try {
+      const result = await apiRequest<{ connections: MeetingCaptureConnection[] }>(
+        "/api/v1/meeting-capture/connections",
+        token,
+      );
+      const calendarConnection = (result.connections || []).find((connection) =>
+        connection.provider === "google_meet"
+        && connection.status === "connected"
+        && connection.granted_scopes.includes("https://www.googleapis.com/auth/calendar.events.readonly"),
+      );
+      if (!calendarConnection) {
+        setCalendarConnectionId(null);
+        setUpcomingMeetings([]);
+        setUpcomingMeetingsMessage("Connect Google Meet and grant optional read-only Calendar access to see upcoming meetings here.");
+        return;
+      }
+      setCalendarConnectionId(calendarConnection.id);
+      const timeMin = new Date();
+      const timeMax = new Date(timeMin.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const query = new URLSearchParams({
+        time_min: timeMin.toISOString(),
+        time_max: timeMax.toISOString(),
+        max_results: "100",
+        connection_id: calendarConnection.id,
+      });
+      const meetings = await apiRequest<{
+        meetings: UpcomingGoogleMeet[];
+        next_page_token: string | null;
+      }>(`/api/v1/meeting-capture/google-meet/calendar-events?${query.toString()}`, token);
+      setUpcomingMeetings(meetings.meetings || []);
+      setUpcomingMeetingsMessage(
+        meetings.meetings?.length
+          ? `Showing ${meetings.meetings.length} upcoming Google Meet meetings.`
+          : "No upcoming Google Meet meetings were found in your primary calendar.",
+      );
+    } catch (cause) {
+      setUpcomingMeetingsMessage(
+        cause instanceof Error ? cause.message : "Upcoming Google Meet meetings could not be loaded.",
+      );
+    } finally {
+      setUpcomingMeetingsBusy(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!isNew || !token) return;
+    const timer = window.setTimeout(() => void loadUpcomingGoogleMeetings(), 0);
+    return () => window.clearTimeout(timer);
+  }, [isNew, token, loadUpcomingGoogleMeetings]);
 
   const featureFlags = token && featureFlagsState?.token === token ? featureFlagsState.flags : null;
 
@@ -2089,6 +2165,44 @@ export default function Home() {
             <Link href="/new" className="home-quick-action"><span className="home-quick-icon"><UploadCloud size={18}/></span><span><strong>New meeting</strong><small>Record or upload audio</small></span><ChevronRight size={17}/></Link>
             <Link href="/prior" className="home-quick-action"><span className="home-quick-icon"><ListMusic size={18}/></span><span><strong>Prior meetings</strong><small>Browse your meeting library</small></span><ChevronRight size={17}/></Link>
           </div>
+        </section>}
+        {isNew && <section className="panel upcoming-meetings-panel" aria-label="Upcoming Google Meet meetings">
+          <div className="panel-heading">
+            <div>
+              <span className="panel-icon"><CalendarDays /></span>
+              <div><h3>Upcoming meetings</h3><p>Find your next Google Meet and open it directly from Meeting Intelligence.</p></div>
+            </div>
+            {calendarConnectionId && <button type="button" className="secondary compact" onClick={() => void loadUpcomingGoogleMeetings()} disabled={upcomingMeetingsBusy}><RefreshCw size={15} /> Refresh</button>}
+          </div>
+          {upcomingMeetingsBusy ? (
+            <p className="muted"><LoaderCircle size={15} /> Loading your upcoming meetings…</p>
+          ) : upcomingMeetings.length ? (
+            <div className="recording-list">
+              {upcomingMeetings.map((item) => {
+                const startValue = item.start?.dateTime || item.start?.date;
+                const startLabel = startValue
+                  ? new Date(startValue).toLocaleString([], { dateStyle: "medium", timeStyle: item.start?.dateTime ? "short" : undefined })
+                  : "Time not specified";
+                return (
+                  <article className="saved-answer-row" key={item.calendar_event_id || item.space_resource_name}>
+                    <div className="recording-file-icon"><CalendarDays size={18} /></div>
+                    <div className="recording-details">
+                      <strong>{item.title}</strong>
+                      <p>{startLabel}</p>
+                      <small>Google Meet · Calendar read-only</small>
+                    </div>
+                    <a className="primary compact" href={item.join_url} target="_blank" rel="noopener noreferrer">Join Google Meet <ChevronRight size={15} /></a>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="notice">
+              <CalendarDays size={16} />
+              <span>{upcomingMeetingsMessage || "Upcoming meetings will appear here when Calendar access is connected."}</span>
+              {!calendarConnectionId && <Link href="/integrations" className="secondary compact">Set up Calendar access</Link>}
+            </div>
+          )}
         </section>}
         {isNew && <EngagementCards className="content-grid">
           <section className="panel upload-panel" id="upload"><div className="panel-heading capture-heading"><div><span className="panel-icon"><UploadCloud /></span><div><h3>New meeting</h3><p>Record live or upload audio for transcription in your private workspace.</p></div></div><button type="button" className="capture-icon-button capture-heading-settings" title="Capture settings" aria-label="Capture settings" aria-expanded={captureSettingsOpen} onClick={() => setCaptureSettingsOpen(value => !value)}>{captureSettingsOpen ? <X size={19}/> : <Settings2 size={20}/>}</button>{captureSettingsOpen && <div className="capture-settings-popover capture-heading-popover"><div className="field"><label htmlFor="language">Language</label><select id="language" value={language} onChange={e => setLanguage(e.target.value)}><option value="">Auto detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></div><p className="capture-settings-note">Custom vocabulary is managed in <Link href="/profile">Profile settings</Link>.</p></div>}</div>
