@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -30,6 +31,8 @@ import {
   type MeetingAudioDownload,
   type MeetingAudioClip,
   type MeetingAudioClipUploadSession,
+  type MeetingPhotoAttachment,
+  type MeetingPhotoAttachmentUploadSession,
   type MyActionsDashboard,
   type WorkflowAction,
   type WorkflowApproval,
@@ -105,6 +108,9 @@ const ALLOWED_AUDIO_TYPES = new Set([
 const AUDIO_TYPES_BY_EXTENSION: Record<string, string> = {
   mp3: "audio/mpeg", mp4: "audio/mp4", m4a: "audio/m4a", wav: "audio/wav",
 };
+const PHOTO_TYPES_BY_EXTENSION: Record<string, MeetingPhotoAttachment["content_type"]> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+};
 
 function encodeMonoWav(samples: Float32Array, sampleRate: number): Blob {
   const bytes = new ArrayBuffer(44 + samples.length * 2);
@@ -137,6 +143,15 @@ function resolveAudioContentType(file: File): string | null {
   if (ALLOWED_AUDIO_TYPES.has(reportedType)) return reportedType;
   const extension = file.name.split(".").pop()?.toLowerCase() || "";
   return AUDIO_TYPES_BY_EXTENSION[extension] || null;
+}
+
+function resolvePhotoContentType(file: File): MeetingPhotoAttachment["content_type"] | null {
+  const reportedType = file.type.trim().toLowerCase();
+  if (reportedType === "image/jpeg" || reportedType === "image/png" || reportedType === "image/webp") {
+    return reportedType;
+  }
+  const extension = file.name.split(".").pop()?.toLowerCase() || "";
+  return PHOTO_TYPES_BY_EXTENSION[extension] || null;
 }
 
 export default function Home() {
@@ -181,6 +196,9 @@ export default function Home() {
   const [speakerLabelBusy, setSpeakerLabelBusy] = useState<string | null>(null);
 
   const [audioClips, setAudioClips] = useState<MeetingAudioClip[]>([]);
+  const [photoAttachments, setPhotoAttachments] = useState<MeetingPhotoAttachment[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState("");
   const [meetingMarks, setMeetingMarks] = useState<MeetingMark[]>([]);
   const [markBusy, setMarkBusy] = useState(false);
   const [audioPlayerUrl, setAudioPlayerUrl] = useState<string | null>(null);
@@ -300,6 +318,22 @@ export default function Home() {
       if (active) setAudioClips(clips);
     }).catch((loadError) => {
       if (active) setClipStatus(loadError instanceof Error ? loadError.message : "Saved highlights could not be loaded.");
+    });
+    return () => { active = false; };
+  }, [session?.access_token, meeting?.meeting_id, meetingViewKey]);
+
+  useEffect(() => {
+    const accessToken = session?.access_token;
+    const activeMeetingId = meeting?.meeting_id;
+    if (!accessToken || !activeMeetingId) return;
+    let active = true;
+    apiRequest<MeetingPhotoAttachment[]>(
+      `/api/v1/library/meetings/${encodeURIComponent(activeMeetingId)}/photos`,
+      accessToken,
+    ).then((photos) => {
+      if (active) setPhotoAttachments(photos);
+    }).catch((loadError) => {
+      if (active) setPhotoStatus(loadError instanceof Error ? loadError.message : "Attached photos could not be loaded.");
     });
     return () => { active = false; };
   }, [session?.access_token, meeting?.meeting_id, meetingViewKey]);
@@ -900,7 +934,7 @@ export default function Home() {
 
   const loadMeeting = useCallback(async (id: string) => {
     if (!token || !id.trim()) return;
-    setBusy(true); setError(""); setMeetingViewKey((current) => current + 1); setMeetingDetailTab("overview"); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setPendingNoteSeek(null); setAudioClips([]); setMeetingMarks([]); setClipStatus("");
+    setBusy(true); setError(""); setMeetingViewKey((current) => current + 1); setMeetingDetailTab("overview"); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setPendingNoteSeek(null); setAudioClips([]); setPhotoAttachments([]); setPhotoStatus(""); setMeetingMarks([]); setClipStatus("");
     try {
       const result = await apiRequest<MeetingDetail>(`/api/v1/meetings/${encodeURIComponent(id.trim())}`, token);
       setMeeting(result);
@@ -1981,6 +2015,88 @@ export default function Home() {
     }
   };
 
+  const uploadPhotoAttachment = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0] || null;
+    event.currentTarget.value = "";
+    if (!file || !token || !meeting) return;
+    const contentType = resolvePhotoContentType(file);
+    if (!contentType) {
+      setPhotoStatus("Choose a JPEG, PNG or WebP image.");
+      return;
+    }
+    if (file.size < 1 || file.size > 10 * 1024 * 1024) {
+      setPhotoStatus("Each photo must be between 1 byte and 10 MiB.");
+      return;
+    }
+    setPhotoBusy(true);
+    setPhotoStatus("Preparing a private photo upload…");
+    let createdPhotoId: string | null = null;
+    try {
+      const upload = await apiRequest<MeetingPhotoAttachmentUploadSession>(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/photos`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            id: crypto.randomUUID(),
+            filename: file.name,
+            content_type: contentType,
+            size_bytes: file.size,
+          }),
+        },
+      );
+      createdPhotoId = upload.photo.id;
+      if (!supabase) throw new Error("Private Supabase Storage is not configured for photo uploads.");
+      const { error: storageError } = await supabase.storage.from("meeting-photos").uploadToSignedUrl(
+        upload.object_path,
+        upload.upload_token,
+        file,
+        { contentType, cacheControl: "3600" },
+      );
+      if (storageError) throw storageError;
+      await apiRequest<MeetingPhotoAttachment>(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/photos/${upload.photo.id}/complete`,
+        token,
+        { method: "POST" },
+      );
+      const photos = await apiRequest<MeetingPhotoAttachment[]>(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/photos`,
+        token,
+      );
+      setPhotoAttachments(photos);
+      setPhotoStatus("Photo attached. The private preview link expires after 15 minutes.");
+    } catch (photoError) {
+      if (createdPhotoId) {
+        await apiRequest(
+          `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/photos/${createdPhotoId}`,
+          token,
+          { method: "DELETE" },
+        ).catch(() => undefined);
+      }
+      setPhotoStatus(photoError instanceof Error ? photoError.message : "The photo could not be attached.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const deletePhotoAttachment = async (photoId: string) => {
+    if (!token || !meeting) return;
+    setPhotoBusy(true);
+    try {
+      await apiRequest(
+        `/api/v1/library/meetings/${encodeURIComponent(meeting.meeting_id)}/photos/${photoId}`,
+        token,
+        { method: "DELETE" },
+      );
+      setPhotoAttachments((current) => current.filter((photo) => photo.id !== photoId));
+      setPhotoStatus("Photo deleted from private storage.");
+    } catch (photoError) {
+      setPhotoStatus(photoError instanceof Error ? photoError.message : "The photo could not be deleted.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const downloadMeetingAudio = async () => {
     if (!token || !meeting) return;
     setBusy(true);
@@ -2660,6 +2776,21 @@ export default function Home() {
             </section>
             <section className="clip-panel"><h4>Audio highlights</h4><p className="muted">Create and share a non-destructive clip from this recording.</p><form className="clip-create-form" onSubmit={createAudioClip}><div className="field"><label htmlFor="clip-label">Highlight name</label><input id="clip-label" value={clipLabel} onChange={e=>setClipLabel(e.target.value)} maxLength={160} required placeholder="e.g. Product decision"/></div><div className="form-row"><div className="field"><label htmlFor="clip-start">Start (seconds)</label><input id="clip-start" type="number" min="0" step="0.1" value={clipStartSeconds} onChange={e=>setClipStartSeconds(e.target.value)} required/></div><div className="field"><label htmlFor="clip-end">End (seconds)</label><input id="clip-end" type="number" min="0.1" step="0.1" value={clipEndSeconds} onChange={e=>setClipEndSeconds(e.target.value)} required/></div></div><button className="primary compact" type="submit" disabled={clipBusy || !clipLabel.trim()}>Create WAV highlight</button></form>
               {clipStatus && <p role="status" className="clip-status">{clipStatus}</p>}{audioClips.length ? <div className="clip-list">{audioClips.map(clip=><div className="clip-row" key={clip.id}><div><strong>{clip.label}</strong><small>{(clip.start_ms/1000).toFixed(1)}s–{(clip.end_ms/1000).toFixed(1)}s · {clip.status}</small></div><div className="action-row">{clip.status==="ready" && <button className="secondary compact" onClick={()=>void shareAudioClip(clip.id)}>Share link</button>}{clip.download_url && <a className="secondary compact" href={clip.download_url} target="_blank" rel="noreferrer">Download</a>}<button className="secondary compact" onClick={()=>void deleteAudioClip(clip.id)} disabled={clipBusy}>Delete</button></div></div>)}</div> : <p className="clip-empty">No named highlights saved yet.</p>}
+            </section>
+            <section className="clip-panel">
+              <h4>Photos attached to this meeting</h4>
+              <p className="muted">Attach private JPEG, PNG or WebP photos such as whiteboards, slides or reference material. Maximum 10 MiB per image.</p>
+              <div className="field">
+                <label htmlFor="meeting-photo-upload">Add photo</label>
+                <input id="meeting-photo-upload" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={uploadPhotoAttachment} disabled={photoBusy}/>
+              </div>
+              {photoStatus && <p role="status" className="clip-status">{photoStatus}</p>}
+              {photoAttachments.length ? <div className="photo-attachment-grid">{photoAttachments.map(photo=><article className="photo-attachment-card" key={photo.id}>
+                {photo.status === "ready" && photo.download_url ? <a href={photo.download_url} target="_blank" rel="noreferrer" aria-label={`Open ${photo.filename}`}>
+                  <Image className="photo-attachment-image" src={photo.download_url} alt={photo.filename} width={240} height={160} unoptimized/>
+                </a> : <div className="photo-attachment-pending">Upload pending</div>}
+                <div className="photo-attachment-meta"><span title={photo.filename}>{photo.filename}</span><button className="secondary compact" type="button" onClick={()=>void deletePhotoAttachment(photo.id)} disabled={photoBusy}>Delete</button></div>
+              </article>)}</div> : <p className="clip-empty">No photos attached yet.</p>}
             </section>
           </div>}
 
