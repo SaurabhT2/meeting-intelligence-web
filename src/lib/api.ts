@@ -366,6 +366,29 @@ export type MeetingAudioClipUploadSession = {
   expires_in_seconds: number;
 };
 
+export type MeetingPhotoAttachment = {
+  id: string;
+  owner_id: string;
+  meeting_id: string;
+  filename: string;
+  content_type: "image/jpeg" | "image/png" | "image/webp";
+  size_bytes: number;
+  status: "upload_pending" | "ready";
+  created_at: string;
+  updated_at: string;
+  download_url?: string | null;
+  expires_in_seconds?: number | null;
+};
+
+export type MeetingPhotoAttachmentUploadSession = {
+  photo: MeetingPhotoAttachment;
+  upload_url: string;
+  upload_token: string;
+  object_path: string;
+  method: "PUT";
+  expires_in_seconds: number;
+};
+
 
 export type LocationPreferences = {
   owner_id: string;

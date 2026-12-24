@@ -517,3 +517,5 @@ input:focus,select:focus{border-color:#8aa8f4;box-shadow:0 0 0 3px #3269e814}
   .page-shell .saved-answer-row{grid-template-columns:minmax(0,1fr);}
   .page-shell .saved-answer-row>button{width:100%;min-height:44px;white-space:normal;justify-self:stretch;}
 }
+
+.photo-attachment-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}.photo-attachment-card{min-width:0;border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff}.photo-attachment-image{display:block;width:100%;height:116px;object-fit:cover;border-radius:6px}.photo-attachment-pending{height:116px;display:grid;place-items:center;background:#f3f5f8;border-radius:6px;color:#6f7c90;font-size:11px}.photo-attachment-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.photo-attachment-meta span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--ink)}.photo-attachment-meta button{flex-shrink:0}
