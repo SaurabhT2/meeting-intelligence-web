@@ -574,3 +574,53 @@ export async function deleteAccount(accessToken: string): Promise<void> {
     body: JSON.stringify({ confirmation: "DELETE MY ACCOUNT" }),
   });
 }
+
+
+export type TranscriptTranslation = {
+  translation_id: string;
+  meeting_id: string;
+  transcript_id: string;
+  source_language: string;
+  target_language: string;
+  status: "queued" | "processing" | "succeeded" | "failed";
+  model: string;
+  translated_text: string | null;
+  translated_segments: Array<Record<string, unknown> & {
+    original_text: string;
+    translated_text: string;
+    start?: number | null;
+    end?: number | null;
+    speaker_id?: string | null;
+  }>;
+  error_code: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function createTranscriptTranslation(
+  accessToken: string,
+  meetingId: string,
+  transcriptId: string,
+  targetLanguage: string,
+): Promise<TranscriptTranslation> {
+  return apiRequest<TranscriptTranslation>(
+    `/api/v1/meetings/${encodeURIComponent(meetingId)}/transcript-translations`,
+    accessToken,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ transcript_id: transcriptId, target_language: targetLanguage }),
+    },
+  );
+}
+
+export async function getTranscriptTranslation(
+  accessToken: string,
+  meetingId: string,
+  translationId: string,
+): Promise<TranscriptTranslation> {
+  return apiRequest<TranscriptTranslation>(
+    `/api/v1/meetings/${encodeURIComponent(meetingId)}/transcript-translations/${encodeURIComponent(translationId)}`,
+    accessToken,
+  );
+}

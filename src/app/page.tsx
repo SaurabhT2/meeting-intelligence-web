@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, BrainCircuit, CalendarDays, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, UploadCloud, Users, X } from "lucide-react";
+import { Activity, BrainCircuit, CalendarDays, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, Languages, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, UploadCloud, Users, X } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import {
   apiConfigured,
@@ -14,6 +14,9 @@ import {
   getLatestMeetingNotesStatus,
   getMeetingNotesArtifact,
   getMeetingNotesJob,
+  createTranscriptTranslation,
+  getTranscriptTranslation,
+  type TranscriptTranslation,
   type FeatureFlags,
   type MeetingDetail,
   type MeetingNotes,
@@ -190,6 +193,10 @@ export default function Home() {
   const [job, setJob] = useState<TranscriptionJob | null>(null);
   const [meetingId, setMeetingId] = useState("");
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
+  const [translationLanguage, setTranslationLanguage] = useState("hi");
+  const [translation, setTranslation] = useState<TranscriptTranslation | null>(null);
+  const [translationBusy, setTranslationBusy] = useState(false);
+  const [translationMessage, setTranslationMessage] = useState("");
   const [meetingDetailTab, setMeetingDetailTab] = useState<"overview" | "insights" | "actions" | "transcript" | "audio">("overview");
   const [meetingViewKey, setMeetingViewKey] = useState(0);
   const [speakerLabelDrafts, setSpeakerLabelDrafts] = useState<Record<string, string>>({});
@@ -401,6 +408,24 @@ export default function Home() {
 
   const token = session?.access_token;
   const sessionId = session?.user.id;
+  const activeTranslationId = translation?.translation_id;
+  const activeTranslationStatus = translation?.status;
+
+  useEffect(() => {
+    if (!token || !meeting?.meeting_id || !activeTranslationId || !activeTranslationStatus || !["queued", "processing"].includes(activeTranslationStatus)) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const latest = await getTranscriptTranslation(token, meeting.meeting_id, activeTranslationId);
+        if (active) setTranslation(latest);
+      } catch (e) {
+        if (active) setTranslationMessage(e instanceof Error ? e.message : "Unable to refresh translation status.");
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 2500);
+    void poll();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [token, meeting?.meeting_id, activeTranslationId, activeTranslationStatus]);
 
   const loadUpcomingGoogleMeetings = useCallback(async () => {
     if (!token) return;
@@ -934,7 +959,7 @@ export default function Home() {
 
   const loadMeeting = useCallback(async (id: string) => {
     if (!token || !id.trim()) return;
-    setBusy(true); setError(""); setMeetingViewKey((current) => current + 1); setMeetingDetailTab("overview"); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setPendingNoteSeek(null); setAudioClips([]); setPhotoAttachments([]); setPhotoStatus(""); setMeetingMarks([]); setClipStatus("");
+    setBusy(true); setError(""); setTranslation(null); setTranslationMessage(""); setTranslationBusy(false); setMeetingViewKey((current) => current + 1); setMeetingDetailTab("overview"); setNotes(null); setNotesJob(null); setNotesStatus(""); setAudioPlayerUrl(null); setPlaybackSeconds(0); setPendingNoteSeek(null); setAudioClips([]); setPhotoAttachments([]); setPhotoStatus(""); setMeetingMarks([]); setClipStatus("");
     try {
       const result = await apiRequest<MeetingDetail>(`/api/v1/meetings/${encodeURIComponent(id.trim())}`, token);
       setMeeting(result);
@@ -2194,6 +2219,31 @@ export default function Home() {
     }
   };
 
+  const startTranscriptTranslation = async () => {
+    if (!token || !meeting?.meeting_id || !meeting.transcript_id) {
+      setTranslationMessage("A saved transcript is required before it can be translated.");
+      return;
+    }
+    setTranslationBusy(true);
+    setTranslationMessage("");
+    try {
+      const result = await createTranscriptTranslation(
+        token,
+        meeting.meeting_id,
+        meeting.transcript_id,
+        translationLanguage,
+      );
+      setTranslation(result);
+      setTranslationMessage(result.status === "queued" || result.status === "processing"
+        ? "Translation queued for your Windows Local Agent. This page will update automatically."
+        : result.status === "succeeded" ? "Translation completed." : "Translation could not be completed.");
+    } catch (e) {
+      setTranslationMessage(e instanceof Error ? e.message : "Unable to queue transcript translation.");
+    } finally {
+      setTranslationBusy(false);
+    }
+  };
+
   const saveTranscript = async () => {
     if (!token || !meeting || !transcriptDraft.trim()) return;
     setBusy(true);
@@ -2766,6 +2816,29 @@ export default function Home() {
           {meetingDetailTab === "transcript" && <div className="meeting-detail-content">
             {meeting.segments.length > 0 && meeting.speakers.length === 0 && <p role="status" aria-live="polite">Speaker labels are unavailable for this recording. The transcript is still available.</p>}
             {editingTranscript ? <div className="field"><label htmlFor="transcript-edit">Edit transcript</label><textarea id="transcript-edit" value={transcriptDraft} onChange={e=>setTranscriptDraft(e.target.value)} rows={16}/><div className="action-row"><button className="primary compact" onClick={()=>void saveTranscript()} disabled={busy || !transcriptDraft.trim()}>Save transcript</button><button className="secondary compact" onClick={()=>{setTranscriptDraft(meeting.transcript || "");setEditingTranscript(false);}}>Cancel</button></div></div> : <><div className="transcript-text">{meeting.transcript || "Transcript unavailable."}</div><div className="action-row"><button className="secondary compact" onClick={()=>setEditingTranscript(true)} disabled={!meeting.transcript}>Edit transcript</button></div></>}
+            <section className="clip-panel" aria-labelledby="transcript-translation-title">
+              <div className="panel-heading"><div><span className="panel-icon violet"><Languages size={17}/></span><div><h3 id="transcript-translation-title">Translate transcript</h3><p>Runs locally through your Windows Local Agent. The original transcript remains unchanged.</p></div></div></div>
+              <div className="form-row">
+                <div className="field">
+                  <label htmlFor="translation-language">Translate into</label>
+                  <select id="translation-language" value={translationLanguage} onChange={event=>setTranslationLanguage(event.target.value)} disabled={translationBusy || translation?.status === "queued" || translation?.status === "processing"}>
+                    <option value="hi">Hindi</option><option value="mr">Marathi</option><option value="bn">Bengali</option><option value="gu">Gujarati</option><option value="ta">Tamil</option><option value="te">Telugu</option><option value="kn">Kannada</option><option value="ml">Malayalam</option><option value="pa">Punjabi</option><option value="ur">Urdu</option><option value="en">English</option><option value="ar">Arabic</option><option value="de">German</option><option value="es">Spanish</option><option value="fr">French</option><option value="it">Italian</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="pt">Portuguese</option><option value="ru">Russian</option><option value="zh">Chinese</option>
+                  </select>
+                </div>
+                <button className="primary compact" type="button" onClick={()=>void startTranscriptTranslation()} disabled={translationBusy || !meeting.transcript_id || !meeting.transcript?.trim() || translation?.status === "queued" || translation?.status === "processing"}>
+                  {translationBusy ? <><LoaderCircle size={14} className="spin"/> Queuing…</> : translation?.status === "queued" || translation?.status === "processing" ? "Translation in progress" : "Translate locally"}
+                </button>
+              </div>
+              {translationMessage && <p role="status" aria-live="polite" className="clip-status">{translationMessage}</p>}
+              {translation && <div className="translation-result">
+                <div className="action-row"><strong>{translation.target_language.toUpperCase()} translation</strong><span className={`job-state ${translation.status}`}>{translation.status}</span></div>
+                {translation.status === "failed" && <p role="alert">Translation failed: {translation.error_code || "LOCAL_TRANSLATION_FAILED"}. The original transcript is unchanged.</p>}
+                {translation.status === "succeeded" && (translation.translated_segments.length ? <div className="translation-segments">{translation.translated_segments.map((segment,index)=><article className="notes-summary" key={index}>
+                  <small>{typeof segment.start === "number" ? `${segment.start.toFixed(1)}s · ` : ""}{typeof segment.speaker_id === "string" ? segment.speaker_id : "Transcript segment"}</small>
+                  <p>{segment.original_text}</p><strong>{segment.translated_text}</strong>
+                </article>)}</div> : <p>{translation.translated_text}</p>)}
+              </div>}
+            </section>
           </div>}
 
           {meetingDetailTab === "audio" && <div className="meeting-detail-content">
