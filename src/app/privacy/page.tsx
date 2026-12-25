@@ -97,6 +97,40 @@ export default function PrivacyPage() {
     };
   }, [token, load]);
 
+  useEffect(() => {
+    if (!token || !apiConfigured) return;
+    let active = true;
+    setRetentionLoading(true);
+    void getPrivacyRetention(token).then((value) => {
+      if (active) setRetention(value);
+    }).catch((cause) => {
+      if (active) setRetentionError(cause instanceof Error ? cause.message : "Retention preferences could not be loaded.");
+    }).finally(() => {
+      if (active) setRetentionLoading(false);
+    });
+    return () => { active = false; };
+  }, [token]);
+
+  const saveRetention = useCallback(async () => {
+    if (!token || !apiConfigured) return;
+    setRetentionSaving(true);
+    setRetentionError("");
+    setRetentionSaved(false);
+    try {
+      const saved = await savePrivacyRetention(token, {
+        audio_retention_days: retention.audio_retention_days,
+        transcript_retention_days: retention.transcript_retention_days,
+        embedding_retention_days: retention.embedding_retention_days,
+      });
+      setRetention(saved);
+      setRetentionSaved(true);
+    } catch (cause) {
+      setRetentionError(cause instanceof Error ? cause.message : "Retention preferences could not be saved.");
+    } finally {
+      setRetentionSaving(false);
+    }
+  }, [token, retention]);
+
   if (!supabase) {
     return <main className={styles.page}><p>Supabase authentication is not configured in this Web environment.</p></main>;
   }
@@ -161,6 +195,39 @@ export default function PrivacyPage() {
           </div>
         </div>
         {!apiConfigured && <p className={styles.note}>The API base URL is not configured in this Web environment, so live feature flags are unavailable.</p>}
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
+          <div><h2>Retention preferences</h2><p>Set independent retention windows for stored audio, transcripts and semantic embeddings.</p></div>
+        </div>
+        <div className={styles.retentionGrid}>
+          {([
+            ["audio_retention_days", "Audio recordings"],
+            ["transcript_retention_days", "Transcripts"],
+            ["embedding_retention_days", "Semantic embeddings"],
+          ] as const).map(([key, label]) => (
+            <label className={styles.retentionField} key={key}>
+              <span>{label}</span>
+              <select
+                value={retention[key]}
+                disabled={retentionLoading || retentionSaving}
+                onChange={(event) => {
+                  setRetention((current) => ({ ...current, [key]: Number(event.target.value) }));
+                  setRetentionSaved(false);
+                }}
+              >
+                {[30, 60, 90, 180, 365].map((days) => <option key={days} value={days}>{days} days</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        <p className={styles.note}>Default: 90 days. These are saved preferences; automated expiry is not active until storage-aware cleanup is deployed and verified. Meeting metadata and the separate 365-day Executive Memory policy are not changed by these controls.</p>
+        {retentionError && <div className={styles.error}><CircleAlert size={16} /> {retentionError}</div>}
+        {retentionSaved && <p className={styles.success}>Retention preferences saved.</p>}
+        <button className={styles.refresh} type="button" onClick={() => void saveRetention()} disabled={retentionLoading || retentionSaving || !apiConfigured}>
+          {retentionLoading ? "Loading…" : retentionSaving ? "Saving…" : "Save retention preferences"}
+        </button>
       </section>
 
       <section className={styles.panel}>
