@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, CircleAlert, Database, FileAudio, LockKeyhole,
 import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 
-import { apiConfigured, getFeatureFlags, type FeatureFlags } from "@/lib/api";
+import { apiConfigured, getFeatureFlags, getPrivacyRetention, savePrivacyRetention, type FeatureFlags, type PrivacyRetentionPreferences } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import styles from "./privacy.module.css";
 
@@ -38,6 +38,16 @@ export default function PrivacyPage() {
   const [flags, setFlags] = useState<FeatureFlags | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [retention, setRetention] = useState<PrivacyRetentionPreferences>({
+    audio_retention_days: 90,
+    transcript_retention_days: 90,
+    embedding_retention_days: 90,
+    updated_at: null,
+  });
+  const [retentionLoading, setRetentionLoading] = useState(false);
+  const [retentionSaving, setRetentionSaving] = useState(false);
+  const [retentionError, setRetentionError] = useState("");
+  const [retentionSaved, setRetentionSaved] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -53,7 +63,7 @@ export default function PrivacyPage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setAuthReady(true);
-      setFlags(null);
+      setFlags(null);\n      setRetentionSaved(false);
     });
     return () => {
       active = false;
@@ -185,7 +195,7 @@ export default function PrivacyPage() {
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
-            <div><strong>Retention policy is not yet user-configurable</strong><p>Some retention jobs and a 365-day executive-memory policy exist, but independent audio, transcript and embedding retention controls still need an owner-approved policy and acceptance.</p></div>
+            <div><strong>Retention preferences are configurable</strong><p>Audio, transcript and embedding retention windows can be set independently. Defaults are 90 days. Automated expiry enforcement is being validated separately and is not yet active.</p></div>
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
