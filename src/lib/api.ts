@@ -538,6 +538,7 @@ export type PrivacyRetentionPreferences = {
   transcript_retention_days: number;
   embedding_retention_days: number;
   updated_at: string | null;
+  enforcement_enabled?: boolean;
 };
 
 export async function getPrivacyRetention(accessToken: string): Promise<PrivacyRetentionPreferences> {
@@ -546,7 +547,7 @@ export async function getPrivacyRetention(accessToken: string): Promise<PrivacyR
 
 export async function savePrivacyRetention(
   accessToken: string,
-  preferences: Omit<PrivacyRetentionPreferences, "updated_at">,
+  preferences: Omit<PrivacyRetentionPreferences, "updated_at" | "enforcement_enabled">,
 ): Promise<PrivacyRetentionPreferences> {
   return apiRequest<PrivacyRetentionPreferences>("/api/v1/privacy/retention", accessToken, {
     method: "PUT",
