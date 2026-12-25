@@ -251,5 +251,17 @@ test.describe("P5-13 Google Calendar synchronization", () => {
         send_updates: "none",
       },
     });
+
+    await page.getByRole("button", { name: "Propose deletion" }).click();
+    await expect(page.getByText(/Calendar deletion proposed/)).toBeVisible();
+    expect(proposedAction).toMatchObject({
+      action_type: "delete_calendar_event",
+      destination: "calendar",
+      payload: {
+        event_id: "event-1",
+        expected_etag: '"calendar-etag-v1"',
+        send_updates: "none",
+      },
+    });
   });
 });
