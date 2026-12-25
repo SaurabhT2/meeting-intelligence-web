@@ -271,7 +271,7 @@ export default function PrivacyPage() {
             </label>
           ))}
         </div>
-        <p className={styles.note}>Default: 90 days. These are saved preferences; automated expiry is not active until storage-aware cleanup is deployed and verified. Meeting metadata and the separate 365-day Executive Memory policy are not changed by these controls.</p>
+        <p className={styles.note}>Default: 90 days. Automated expiry runs daily. Transcript retention also clears live transcript fragments and local inference request/result payloads; embedding expiry remains independent. Meeting metadata and the separate 365-day Executive Memory policy are not changed by these controls.</p>
         {retentionError && <div className={styles.error}><CircleAlert size={16} /> {retentionError}</div>}
         {retentionSaved && <p className={styles.success}>Retention preferences saved.</p>}
         <button className={styles.refresh} type="button" onClick={() => void saveRetention()} disabled={retentionLoading || retentionSaving || !apiConfigured}>
@@ -330,7 +330,7 @@ export default function PrivacyPage() {
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
-            <div><strong>Retention preferences are configurable</strong><p>Audio, transcript and embedding retention windows can be set independently. Defaults are 90 days. Automated expiry enforcement is being validated separately and is not yet active.</p></div>
+            <div><strong>Retention preferences are configurable</strong><p>Audio, transcript and embedding retention windows are enforced independently from their saved preferences. Defaults are 90 days; expiry runs daily. Live transcript fragments and local inference payloads follow the transcript window.</p></div>
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
