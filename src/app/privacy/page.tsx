@@ -137,6 +137,46 @@ export default function PrivacyPage() {
     }
   }, [token, retention]);
 
+  const downloadAccountExport = useCallback(async () => {
+    if (!token || !apiConfigured) return;
+    setAccountExporting(true);
+    setAccountError("");
+    setAccountMessage("");
+    try {
+      const blob = await exportAccountData(token);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "meeting-intelligence-export.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setAccountMessage("Export prepared. Download linked audio and photo files before their one-hour links expire.");
+    } catch (cause) {
+      setAccountError(cause instanceof Error ? cause.message : "Account export could not be prepared.");
+    } finally {
+      setAccountExporting(false);
+    }
+  }, [token]);
+
+  const permanentlyDeleteAccount = useCallback(async () => {
+    if (!token || !apiConfigured || deleteConfirmation !== "DELETE MY ACCOUNT") return;
+    setAccountDeleting(true);
+    setAccountError("");
+    setAccountMessage("");
+    try {
+      await deleteAccount(token);
+      await supabase.auth.signOut().catch(() => undefined);
+      setSession(null);
+      setAccountMessage("Account deletion completed.");
+    } catch (cause) {
+      setAccountError(cause instanceof Error ? cause.message : "Account deletion could not be completed.");
+    } finally {
+      setAccountDeleting(false);
+    }
+  }, [token, deleteConfirmation]);
+
   if (!supabase) {
     return <main className={styles.page}><p>Supabase authentication is not configured in this Web environment.</p></main>;
   }
