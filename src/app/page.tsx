@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, BrainCircuit, CalendarDays, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, UploadCloud, Users, X } from "lucide-react";
+import { Activity, BrainCircuit, CalendarDays, Check, ChevronRight, CircleAlert, Clock3, FileAudio, FileText, Headphones, Languages, ListMusic, LoaderCircle, LogOut, MapPin, Mic2, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Trash2, UploadCloud, Users, X } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import {
   apiConfigured,
@@ -408,13 +408,15 @@ export default function Home() {
 
   const token = session?.access_token;
   const sessionId = session?.user.id;
+  const activeTranslationId = translation?.translation_id;
+  const activeTranslationStatus = translation?.status;
 
   useEffect(() => {
-    if (!token || !meeting?.meeting_id || !translation || !["queued", "processing"].includes(translation.status)) return;
+    if (!token || !meeting?.meeting_id || !activeTranslationId || !activeTranslationStatus || !["queued", "processing"].includes(activeTranslationStatus)) return;
     let active = true;
     const poll = async () => {
       try {
-        const latest = await getTranscriptTranslation(token, meeting.meeting_id, translation.translation_id);
+        const latest = await getTranscriptTranslation(token, meeting.meeting_id, activeTranslationId);
         if (active) setTranslation(latest);
       } catch (e) {
         if (active) setTranslationMessage(e instanceof Error ? e.message : "Unable to refresh translation status.");
@@ -423,7 +425,7 @@ export default function Home() {
     const timer = window.setInterval(() => void poll(), 2500);
     void poll();
     return () => { active = false; window.clearInterval(timer); };
-  }, [token, meeting?.meeting_id, translation?.translation_id, translation?.status]);
+  }, [token, meeting?.meeting_id, activeTranslationId, activeTranslationStatus]);
 
   const loadUpcomingGoogleMeetings = useCallback(async () => {
     if (!token) return;
