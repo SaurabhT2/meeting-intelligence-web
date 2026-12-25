@@ -43,6 +43,7 @@ export default function PrivacyPage() {
     transcript_retention_days: 90,
     embedding_retention_days: 90,
     updated_at: null,
+    enforcement_enabled: false,
   });
   const [retentionLoading, setRetentionLoading] = useState(false);
   const [retentionSaving, setRetentionSaving] = useState(false);
@@ -271,7 +272,7 @@ export default function PrivacyPage() {
             </label>
           ))}
         </div>
-        <p className={styles.note}>Default: 90 days. Automated expiry runs daily. Transcript retention also clears live transcript fragments and local inference request/result payloads; embedding expiry remains independent. Meeting metadata and the separate 365-day Executive Memory policy are not changed by these controls.</p>
+        <p className={styles.note}>{retention.enforcement_enabled ? "Automated expiry is enabled and runs daily." : "Automated expiry is currently disabled in this deployment. Saved preferences will be enforced once the service operator enables expiry; when enabled, it runs daily."} Defaults: 90 days. Transcript retention also clears live transcript fragments and local inference request/result payloads; embedding expiry remains independent. Meeting metadata and the separate 365-day Executive Memory policy are not changed by these controls.</p>
         {retentionError && <div className={styles.error}><CircleAlert size={16} /> {retentionError}</div>}
         {retentionSaved && <p className={styles.success}>Retention preferences saved.</p>}
         <button className={styles.refresh} type="button" onClick={() => void saveRetention()} disabled={retentionLoading || retentionSaving || !apiConfigured}>
@@ -329,8 +330,8 @@ export default function PrivacyPage() {
             <div><strong>Approval and audit trail</strong><p>Workflow actions require approval; execution attempts and rollback events are retained in append-only audit history.</p></div>
           </div>
           <div className={styles.controlRow}>
-            <CircleAlert size={18} />
-            <div><strong>Retention preferences are configurable</strong><p>Audio, transcript and embedding retention windows are enforced independently from their saved preferences. Defaults are 90 days; expiry runs daily. Live transcript fragments and local inference payloads follow the transcript window.</p></div>
+            {retention.enforcement_enabled ? <CheckCircle2 size={18} /> : <CircleAlert size={18} />}
+            <div><strong>Retention preferences are configurable</strong><p>{retention.enforcement_enabled ? "Audio, transcript and embedding expiry is enabled and runs daily." : "Preferences are saved, but automated expiry is currently disabled in this deployment. Once enabled, audio, transcript and embedding expiry runs daily."} Live transcript fragments and local inference payloads follow the transcript window.</p></div>
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
