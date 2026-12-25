@@ -137,3 +137,95 @@ test.describe("P5-17 Google Workspace connection", () => {
     await expect(page.getByRole("button", { name: "Reconnect Google" })).toBeVisible();
   });
 });
+
+
+
+test.describe("P5-13 Google Calendar synchronization", () => {
+  test("shows owner-scoped sync status and allows a bounded manual sync", async ({ page, request }) => {
+    await signIn(page, request);
+    await page.route("**/api/v1/integrations/providers", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          providers,
+          connections: [{
+            id: "calendar-connection",
+            provider: "google_calendar",
+            status: "connected",
+            granted_scopes: ["https://www.googleapis.com/auth/calendar.events"],
+            external_account_id: "calendar-owner@example.test",
+            metadata: { email: "calendar-owner@example.test" },
+          }],
+          webhooks: [],
+        }),
+      });
+    });
+    await page.route("**/api/v1/notifications/preferences", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          timezone: "Asia/Kolkata",
+          reminders_enabled: true,
+          push_enabled: false,
+          reminder_lead_days: [1, 0],
+        }),
+      });
+    });
+    await page.route("**/api/v1/integrations/google/calendar/sync-state", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          provider: "google_calendar",
+          status: "synced",
+          has_sync_cursor: true,
+          has_pending_page: false,
+          last_synced_at: "2026-12-25T10:00:00Z",
+          last_attempt_at: "2026-12-25T10:00:00Z",
+          next_sync_at: "2026-12-25T10:15:00Z",
+          last_error: null,
+        }),
+      });
+    });
+    await page.route("**/api/v1/integrations/google/calendar/synced-events?limit=50", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          provider_event_id: "event-1",
+          status: "confirmed",
+          summary: "Architecture review",
+          start_value: "2026-12-26T10:00:00+05:30",
+          end_value: "2026-12-26T10:30:00+05:30",
+          html_link: "https://calendar.google.com/calendar/event?eid=event-1",
+        }]),
+      });
+    });
+    let syncCalls = 0;
+    await page.route("**/api/v1/integrations/google/calendar/sync", async (route) => {
+      expect(route.request().method()).toBe("POST");
+      syncCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          provider: "google_calendar",
+          status: "synced",
+          pages_processed: 1,
+          events_upserted: 1,
+          has_more: false,
+          last_synced_at: "2026-12-25T10:05:00Z",
+        }),
+      });
+    });
+
+    await page.goto("/integrations");
+    await expect(page.getByRole("heading", { name: "Google Calendar sync" })).toBeVisible();
+    await expect(page.getByText("Architecture review")).toBeVisible();
+    await page.getByRole("button", { name: "Sync now" }).click();
+    await expect(page.getByText(/Calendar sync synced: processed 1 page/)).toBeVisible();
+    expect(syncCalls).toBe(1);
+  });
+});
