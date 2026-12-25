@@ -200,10 +200,20 @@ test.describe("P5-13 Google Calendar synchronization", () => {
           start_value: "2026-12-26T10:00:00+05:30",
           end_value: "2026-12-26T10:30:00+05:30",
           html_link: "https://calendar.google.com/calendar/event?eid=event-1",
+          etag: '"calendar-etag-v1"',
         }]),
       });
     });
     let syncCalls = 0;
+    let proposedAction: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/workflows/actions", async (route) => {
+      proposedAction = route.request().postDataJSON();
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "action-calendar-update", status: "pending_approval" }),
+      });
+    });
     await page.route("**/api/v1/integrations/google/calendar/sync", async (route) => {
       expect(route.request().method()).toBe("POST");
       syncCalls += 1;
@@ -227,5 +237,19 @@ test.describe("P5-13 Google Calendar synchronization", () => {
     await page.getByRole("button", { name: "Sync now" }).click();
     await expect(page.getByText(/Calendar sync synced: processed 1 page/)).toBeVisible();
     expect(syncCalls).toBe(1);
+
+    await page.getByRole("textbox", { name: "New title for Architecture review" }).fill("Architecture review - revised");
+    await page.getByRole("button", { name: "Propose update" }).click();
+    await expect(page.getByText(/Calendar update proposed/)).toBeVisible();
+    expect(proposedAction).toMatchObject({
+      action_type: "update_calendar_event",
+      destination: "calendar",
+      payload: {
+        event_id: "event-1",
+        expected_etag: '"calendar-etag-v1"',
+        updates: { summary: "Architecture review - revised" },
+        send_updates: "none",
+      },
+    });
   });
 });
