@@ -532,3 +532,24 @@ export async function updateNotificationStatus(
     { method: "PATCH", body: JSON.stringify({ status }) },
   );
 }
+
+export type PrivacyRetentionPreferences = {
+  audio_retention_days: number;
+  transcript_retention_days: number;
+  embedding_retention_days: number;
+  updated_at: string | null;
+};
+
+export async function getPrivacyRetention(accessToken: string): Promise<PrivacyRetentionPreferences> {
+  return apiRequest<PrivacyRetentionPreferences>("/api/v1/privacy/retention", accessToken);
+}
+
+export async function savePrivacyRetention(
+  accessToken: string,
+  preferences: Omit<PrivacyRetentionPreferences, "updated_at">,
+): Promise<PrivacyRetentionPreferences> {
+  return apiRequest<PrivacyRetentionPreferences>("/api/v1/privacy/retention", accessToken, {
+    method: "PUT",
+    body: JSON.stringify(preferences),
+  });
+}
