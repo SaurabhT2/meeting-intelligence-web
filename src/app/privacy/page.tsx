@@ -63,7 +63,8 @@ export default function PrivacyPage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setAuthReady(true);
-      setFlags(null);\n      setRetentionSaved(false);
+      setFlags(null);
+      setRetentionSaved(false);
     });
     return () => {
       active = false;
