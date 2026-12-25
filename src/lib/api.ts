@@ -538,7 +538,7 @@ export type PrivacyRetentionPreferences = {
   transcript_retention_days: number;
   embedding_retention_days: number;
   updated_at: string | null;
-  enforcement_enabled: boolean;
+  enforcement_enabled?: boolean;
 };
 
 export async function getPrivacyRetention(accessToken: string): Promise<PrivacyRetentionPreferences> {
