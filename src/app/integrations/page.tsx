@@ -46,6 +46,24 @@ type CaptureSubscription = {
   status: string;
   expires_at: string | null;
 };
+type CalendarSyncState = {
+  provider: string;
+  status: string;
+  has_sync_cursor: boolean;
+  has_pending_page: boolean;
+  last_synced_at: string | null;
+  last_attempt_at: string | null;
+  next_sync_at: string | null;
+  last_error: string | null;
+};
+type SyncedCalendarEvent = {
+  provider_event_id: string;
+  status: string;
+  summary: string | null;
+  start_value: string | null;
+  end_value: string | null;
+  html_link: string | null;
+};
 type IntegrationConnection = {
   id: string;
   provider: string;
@@ -83,6 +101,9 @@ export default function IntegrationsPage() {
   const [captureSyncSummary, setCaptureSyncSummary] = useState("");
   const [calendarMeetCandidates, setCalendarMeetCandidates] = useState<CalendarMeetCandidate[]>([]);
   const [calendarDiscoverySummary, setCalendarDiscoverySummary] = useState("");
+  const [calendarSyncState, setCalendarSyncState] = useState<CalendarSyncState | null>(null);
+  const [syncedCalendarEvents, setSyncedCalendarEvents] = useState<SyncedCalendarEvent[]>([]);
+  const [calendarSyncSummary, setCalendarSyncSummary] = useState("");
   const [captureSubscriptions, setCaptureSubscriptions] = useState<CaptureSubscription[]>([]);
   const [preferences, setPreferences] = useState<Preferences>({
     timezone: "UTC",
@@ -136,6 +157,22 @@ export default function IntegrationsPage() {
       ]);
       setData(integrations);
       setPreferences(savedPreferences);
+      const calendarConnected = integrations.connections.some(
+        (connection) => connection.provider === "google_calendar" && connection.status === "connected",
+      );
+      if (calendarConnected) {
+        const [syncState, syncedEvents] = await Promise.all([
+          apiRequest<CalendarSyncState>("/api/v1/integrations/google/calendar/sync-state", token)
+            .catch(() => null),
+          apiRequest<SyncedCalendarEvent[]>("/api/v1/integrations/google/calendar/synced-events?limit=50", token)
+            .catch(() => []),
+        ]);
+        setCalendarSyncState(syncState);
+        setSyncedCalendarEvents(syncedEvents);
+      } else {
+        setCalendarSyncState(null);
+        setSyncedCalendarEvents([]);
+      }
       const [captureDirectory, captureConnectionList, subscriptionList] = await Promise.all([
         apiRequest<{ providers: CaptureProvider[] }>("/api/v1/meeting-capture/providers", token)
           .catch(() => ({ providers: [] })),
@@ -177,6 +214,33 @@ export default function IntegrationsPage() {
     }
   };
 
+
+  const syncGoogleCalendar = async () => {
+    if (!token) return;
+    setBusy(true);
+    setError("");
+    setCalendarSyncSummary("");
+    try {
+      const result = await apiRequest<{
+        status: string;
+        pages_processed: number;
+        events_upserted: number;
+        has_more: boolean;
+        last_synced_at?: string;
+      }>("/api/v1/integrations/google/calendar/sync", token, { method: "POST" });
+      setCalendarSyncSummary(
+        `Calendar sync ${result.status}: processed ${result.pages_processed} page(s), saved ${result.events_upserted} event(s).${result.has_more ? " More pages remain; continue the sync to finish the current batch." : ""}`,
+      );
+      await load();
+    } catch (cause) {
+      const diagnostic = cause instanceof ApiRequestError
+        ? `${cause.message} [${cause.code}${cause.requestId ? ` · request ${cause.requestId}` : ""}]`
+        : cause instanceof Error ? cause.message : "Google Calendar sync failed.";
+      setError(diagnostic);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const connectGoogleMeet = async () => {
     if (!token) return;
@@ -572,12 +636,50 @@ export default function IntegrationsPage() {
             <Link2 size={15} /> {data?.connections.some((connection) => ["gmail", "google_calendar"].includes(connection.provider) && connection.status === "connected") ? "Reconnect Google" : "Connect Google"}
           </button>
         </div>
-        <p className="muted">Requested permissions: send email and create calendar events only. Meeting Intelligence never reads your inbox or lists your calendar. Every external action still requires explicit approval. After Google consent, return to this tab; connection status refreshes automatically.</p>
+        <p className="muted">Requested permissions support sending approved follow-up email, reading delivery metadata headers, synchronizing primary-calendar event details and creating approved calendar events. MI does not read email message bodies. Every external write still requires explicit approval. After Google consent, return to this tab; connection status refreshes automatically.</p>
         {data?.connections.some((connection) => ["gmail", "google_calendar"].includes(connection.provider) && connection.status === "connected") && (
           <div className="notice"><ShieldCheck size={16} /> Google Workspace connection active. Account: {String(data.connections.find((connection) => connection.provider === "gmail" && connection.status === "connected")?.external_account_id || data.connections.find((connection) => connection.provider === "google_calendar" && connection.status === "connected")?.external_account_id || "verified Google account")}.</div>
         )}
       </section>
 
+
+      {data?.connections.some((connection) => connection.provider === "google_calendar" && connection.status === "connected") && (
+        <section className="panel">
+          <div className="panel-heading">
+            <div><span className="panel-icon"><CalendarDays /></span><div><h2>Google Calendar sync</h2><p>Synchronize your primary-calendar events into Meeting Intelligence. Sync is read-only.</p></div></div>
+            <button className="primary compact" onClick={() => void syncGoogleCalendar()} disabled={busy}>
+              <CalendarDays size={15} /> {calendarSyncState?.has_pending_page ? "Continue sync" : "Sync now"}
+            </button>
+          </div>
+          {calendarSyncState && (
+            <p className="muted">
+              Status: {calendarSyncState.status.replaceAll("_", " ")}
+              {calendarSyncState.last_synced_at ? ` · Last synced ${new Date(calendarSyncState.last_synced_at).toLocaleString()}` : ""}
+              {calendarSyncState.next_sync_at ? ` · Next scheduled ${new Date(calendarSyncState.next_sync_at).toLocaleString()}` : ""}
+            </p>
+          )}
+          {calendarSyncState?.last_error && <div className="notice recording-notice">{calendarSyncState.last_error}</div>}
+          {calendarSyncSummary && <div className="notice"><ShieldCheck size={16} /> {calendarSyncSummary}</div>}
+          <div className="recording-list">
+            {syncedCalendarEvents.slice(0, 20).map((event) => (
+              <article className="saved-answer-row" key={event.provider_event_id}>
+                <div className="recording-file-icon"><CalendarDays size={18} /></div>
+                <div className="recording-details">
+                  <strong>{event.summary || "Untitled event"}</strong>
+                  <p>{event.start_value ? new Date(event.start_value).toLocaleString() : "Time not specified"}</p>
+                  <small>{event.status.replaceAll("_", " ")}</small>
+                </div>
+                {event.html_link && (
+                  <a className="secondary compact" href={event.html_link} target="_blank" rel="noreferrer">Open in Google Calendar</a>
+                )}
+              </article>
+            ))}
+            {syncedCalendarEvents.length === 0 && (
+              <div className="recordings-empty">No synchronized events yet. Run the first Calendar sync to import the recent event window.</div>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="panel">
         <div className="panel-heading">
