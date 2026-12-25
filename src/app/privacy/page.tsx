@@ -295,6 +295,25 @@ export default function PrivacyPage() {
 
       <section className={styles.panel}>
         <div className={styles.sectionHeading}>
+          <div><h2>Export or delete account</h2><p>Download your owner-scoped data, or permanently remove your account and its stored data.</p></div>
+        </div>
+        <p className={styles.note}>The export contains structured records and one-hour signed download links for private audio and photo files. Download those files before the links expire. Account deletion removes the account, associated database records, Vault credentials and private Storage objects.</p>
+        <button className={styles.refresh} type="button" onClick={() => void downloadAccountExport()} disabled={accountExporting || accountDeleting || !apiConfigured}>
+          {accountExporting ? "Preparing export…" : "Download account export"}
+        </button>
+        <label className={styles.retentionField} style={{ marginTop: 18 }}>
+          <span>Type DELETE MY ACCOUNT to confirm permanent deletion</span>
+          <input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} disabled={accountDeleting} />
+        </label>
+        <button className={styles.refresh} type="button" onClick={() => void permanentlyDeleteAccount()} disabled={accountDeleting || accountExporting || deleteConfirmation !== "DELETE MY ACCOUNT" || !apiConfigured}>
+          {accountDeleting ? "Deleting account…" : "Permanently delete account"}
+        </button>
+        {accountMessage && <p className={styles.success}>{accountMessage}</p>}
+        {accountError && <div className={styles.error}><CircleAlert size={16} /> {accountError}</div>}
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
           <div><h2>Safeguards and remaining controls</h2><p>Implemented safeguards are separated from policies or acceptance gates that are still open.</p></div>
         </div>
         <div className={styles.controlList}>
@@ -315,8 +334,8 @@ export default function PrivacyPage() {
             <div><strong>Participant consent kit is incomplete</strong><p>Use the approved participant-consent process for recordings; the in-product consent kit and legal review are not yet complete.</p></div>
           </div>
           <div className={styles.controlRow}>
-            <CircleAlert size={18} />
-            <div><strong>Account-wide export and deletion are not available</strong><p>Meeting-level deletion exists, but account-wide export-all and delete-all workflows remain unimplemented.</p></div>
+            <CheckCircle2 size={18} />
+            <div><strong>Account-wide export and deletion controls</strong><p>Export includes owner-scoped records and private file links; deletion removes Storage objects, Vault credentials and the authenticated account.</p></div>
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
