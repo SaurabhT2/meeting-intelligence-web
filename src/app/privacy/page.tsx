@@ -106,13 +106,16 @@ export default function PrivacyPage() {
   useEffect(() => {
     if (!token || !apiConfigured) return;
     let active = true;
-    setRetentionLoading(true);
-    void getPrivacyRetention(token).then((value) => {
-      if (active) setRetention(value);
-    }).catch((cause) => {
-      if (active) setRetentionError(cause instanceof Error ? cause.message : "Retention preferences could not be loaded.");
-    }).finally(() => {
-      if (active) setRetentionLoading(false);
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setRetentionLoading(true);
+      return getPrivacyRetention(token).then((value) => {
+        if (active) setRetention(value);
+      }).catch((cause) => {
+        if (active) setRetentionError(cause instanceof Error ? cause.message : "Retention preferences could not be loaded.");
+      }).finally(() => {
+        if (active) setRetentionLoading(false);
+      });
     });
     return () => { active = false; };
   }, [token]);
@@ -161,7 +164,7 @@ export default function PrivacyPage() {
   }, [token]);
 
   const permanentlyDeleteAccount = useCallback(async () => {
-    if (!token || !apiConfigured || deleteConfirmation !== "DELETE MY ACCOUNT") return;
+    if (!token || !supabase || !apiConfigured || deleteConfirmation !== "DELETE MY ACCOUNT") return;
     setAccountDeleting(true);
     setAccountError("");
     setAccountMessage("");
