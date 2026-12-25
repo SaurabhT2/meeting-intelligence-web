@@ -532,3 +532,44 @@ export async function updateNotificationStatus(
     { method: "PATCH", body: JSON.stringify({ status }) },
   );
 }
+
+export type PrivacyRetentionPreferences = {
+  audio_retention_days: number;
+  transcript_retention_days: number;
+  embedding_retention_days: number;
+  updated_at: string | null;
+};
+
+export async function getPrivacyRetention(accessToken: string): Promise<PrivacyRetentionPreferences> {
+  return apiRequest<PrivacyRetentionPreferences>("/api/v1/privacy/retention", accessToken);
+}
+
+export async function savePrivacyRetention(
+  accessToken: string,
+  preferences: Omit<PrivacyRetentionPreferences, "updated_at">,
+): Promise<PrivacyRetentionPreferences> {
+  return apiRequest<PrivacyRetentionPreferences>("/api/v1/privacy/retention", accessToken, {
+    method: "PUT",
+    body: JSON.stringify(preferences),
+  });
+}
+
+export async function exportAccountData(accessToken: string): Promise<Blob> {
+  if (!apiBase) throw new Error("Set NEXT_PUBLIC_API_BASE_URL before connecting to the backend.");
+  const response = await fetch(`${apiBase}/api/v1/account/export`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.detail?.message || payload?.detail?.code || `Export failed (${response.status})`);
+  }
+  return response.blob();
+}
+
+export async function deleteAccount(accessToken: string): Promise<void> {
+  await apiRequest<void>("/api/v1/account/me", accessToken, {
+    method: "DELETE",
+    body: JSON.stringify({ confirmation: "DELETE MY ACCOUNT" }),
+  });
+}

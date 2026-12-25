@@ -61,3 +61,9 @@
   .statusGrid { grid-template-columns: 1fr; }
   .sectionHeading { flex-direction: column; }
 }
+
+.retentionGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 18px 0 10px; }
+.retentionField { display: grid; gap: 7px; font-size: 13px; color: var(--muted); }
+.retentionField select { width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 10px; background: var(--surface); color: var(--ink); }
+.success { color: #15803d; font-size: 13px; }
+@media (max-width: 640px) { .retentionGrid { grid-template-columns: 1fr; } }

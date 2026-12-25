@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, CircleAlert, Database, FileAudio, LockKeyhole,
 import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 
-import { apiConfigured, getFeatureFlags, type FeatureFlags } from "@/lib/api";
+import { apiConfigured, getFeatureFlags, getPrivacyRetention, savePrivacyRetention, exportAccountData, deleteAccount, type FeatureFlags, type PrivacyRetentionPreferences } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import styles from "./privacy.module.css";
 
@@ -38,6 +38,21 @@ export default function PrivacyPage() {
   const [flags, setFlags] = useState<FeatureFlags | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [retention, setRetention] = useState<PrivacyRetentionPreferences>({
+    audio_retention_days: 90,
+    transcript_retention_days: 90,
+    embedding_retention_days: 90,
+    updated_at: null,
+  });
+  const [retentionLoading, setRetentionLoading] = useState(false);
+  const [retentionSaving, setRetentionSaving] = useState(false);
+  const [retentionError, setRetentionError] = useState("");
+  const [retentionSaved, setRetentionSaved] = useState(false);
+  const [accountExporting, setAccountExporting] = useState(false);
+  const [accountDeleting, setAccountDeleting] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [accountMessage, setAccountMessage] = useState("");
+  const [accountError, setAccountError] = useState("");
 
   useEffect(() => {
     if (!supabase) return;
@@ -54,6 +69,7 @@ export default function PrivacyPage() {
       setSession(nextSession);
       setAuthReady(true);
       setFlags(null);
+      setRetentionSaved(false);
     });
     return () => {
       active = false;
@@ -86,6 +102,83 @@ export default function PrivacyPage() {
       active = false;
     };
   }, [token, load]);
+
+  useEffect(() => {
+    if (!token || !apiConfigured) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setRetentionLoading(true);
+      return getPrivacyRetention(token).then((value) => {
+        if (active) setRetention(value);
+      }).catch((cause) => {
+        if (active) setRetentionError(cause instanceof Error ? cause.message : "Retention preferences could not be loaded.");
+      }).finally(() => {
+        if (active) setRetentionLoading(false);
+      });
+    });
+    return () => { active = false; };
+  }, [token]);
+
+  const saveRetention = useCallback(async () => {
+    if (!token || !apiConfigured) return;
+    setRetentionSaving(true);
+    setRetentionError("");
+    setRetentionSaved(false);
+    try {
+      const saved = await savePrivacyRetention(token, {
+        audio_retention_days: retention.audio_retention_days,
+        transcript_retention_days: retention.transcript_retention_days,
+        embedding_retention_days: retention.embedding_retention_days,
+      });
+      setRetention(saved);
+      setRetentionSaved(true);
+    } catch (cause) {
+      setRetentionError(cause instanceof Error ? cause.message : "Retention preferences could not be saved.");
+    } finally {
+      setRetentionSaving(false);
+    }
+  }, [token, retention]);
+
+  const downloadAccountExport = useCallback(async () => {
+    if (!token || !apiConfigured) return;
+    setAccountExporting(true);
+    setAccountError("");
+    setAccountMessage("");
+    try {
+      const blob = await exportAccountData(token);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "meeting-intelligence-export.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setAccountMessage("Export prepared. Download linked audio and photo files before their one-hour links expire.");
+    } catch (cause) {
+      setAccountError(cause instanceof Error ? cause.message : "Account export could not be prepared.");
+    } finally {
+      setAccountExporting(false);
+    }
+  }, [token]);
+
+  const permanentlyDeleteAccount = useCallback(async () => {
+    if (!token || !supabase || !apiConfigured || deleteConfirmation !== "DELETE MY ACCOUNT") return;
+    setAccountDeleting(true);
+    setAccountError("");
+    setAccountMessage("");
+    try {
+      await deleteAccount(token);
+      await supabase.auth.signOut().catch(() => undefined);
+      setSession(null);
+      setAccountMessage("Account deletion completed.");
+    } catch (cause) {
+      setAccountError(cause instanceof Error ? cause.message : "Account deletion could not be completed.");
+    } finally {
+      setAccountDeleting(false);
+    }
+  }, [token, deleteConfirmation]);
 
   if (!supabase) {
     return <main className={styles.page}><p>Supabase authentication is not configured in this Web environment.</p></main>;
@@ -155,6 +248,39 @@ export default function PrivacyPage() {
 
       <section className={styles.panel}>
         <div className={styles.sectionHeading}>
+          <div><h2>Retention preferences</h2><p>Set independent retention windows for stored audio, transcripts and semantic embeddings.</p></div>
+        </div>
+        <div className={styles.retentionGrid}>
+          {([
+            ["audio_retention_days", "Audio recordings"],
+            ["transcript_retention_days", "Transcripts"],
+            ["embedding_retention_days", "Semantic embeddings"],
+          ] as const).map(([key, label]) => (
+            <label className={styles.retentionField} key={key}>
+              <span>{label}</span>
+              <select
+                value={retention[key]}
+                disabled={retentionLoading || retentionSaving}
+                onChange={(event) => {
+                  setRetention((current) => ({ ...current, [key]: Number(event.target.value) }));
+                  setRetentionSaved(false);
+                }}
+              >
+                {[30, 60, 90, 180, 365].map((days) => <option key={days} value={days}>{days} days</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        <p className={styles.note}>Default: 90 days. Automated expiry runs daily. Transcript retention also clears live transcript fragments and local inference request/result payloads; embedding expiry remains independent. Meeting metadata and the separate 365-day Executive Memory policy are not changed by these controls.</p>
+        {retentionError && <div className={styles.error}><CircleAlert size={16} /> {retentionError}</div>}
+        {retentionSaved && <p className={styles.success}>Retention preferences saved.</p>}
+        <button className={styles.refresh} type="button" onClick={() => void saveRetention()} disabled={retentionLoading || retentionSaving || !apiConfigured}>
+          {retentionLoading ? "Loading…" : retentionSaving ? "Saving…" : "Save retention preferences"}
+        </button>
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
           <div><h2>Data flow</h2><p>System-level path from capture to governed action.</p></div>
         </div>
         <div className={styles.flowList}>
@@ -172,6 +298,25 @@ export default function PrivacyPage() {
 
       <section className={styles.panel}>
         <div className={styles.sectionHeading}>
+          <div><h2>Export or delete account</h2><p>Download your owner-scoped data, or permanently remove your account and its stored data.</p></div>
+        </div>
+        <p className={styles.note}>The export contains structured records and one-hour signed download links for private audio and photo files. Download those files before the links expire. Account deletion removes the account, associated database records, Vault credentials and private Storage objects.</p>
+        <button className={styles.refresh} type="button" onClick={() => void downloadAccountExport()} disabled={accountExporting || accountDeleting || !apiConfigured}>
+          {accountExporting ? "Preparing export…" : "Download account export"}
+        </button>
+        <label className={styles.retentionField} style={{ marginTop: 18 }}>
+          <span>Type DELETE MY ACCOUNT to confirm permanent deletion</span>
+          <input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} disabled={accountDeleting} />
+        </label>
+        <button className={styles.refresh} type="button" onClick={() => void permanentlyDeleteAccount()} disabled={accountDeleting || accountExporting || deleteConfirmation !== "DELETE MY ACCOUNT" || !apiConfigured}>
+          {accountDeleting ? "Deleting account…" : "Permanently delete account"}
+        </button>
+        {accountMessage && <p className={styles.success}>{accountMessage}</p>}
+        {accountError && <div className={styles.error}><CircleAlert size={16} /> {accountError}</div>}
+      </section>
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
           <div><h2>Safeguards and remaining controls</h2><p>Implemented safeguards are separated from policies or acceptance gates that are still open.</p></div>
         </div>
         <div className={styles.controlList}>
@@ -185,15 +330,15 @@ export default function PrivacyPage() {
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
-            <div><strong>Retention policy is not yet user-configurable</strong><p>Some retention jobs and a 365-day executive-memory policy exist, but independent audio, transcript and embedding retention controls still need an owner-approved policy and acceptance.</p></div>
+            <div><strong>Retention preferences are configurable</strong><p>Audio, transcript and embedding retention windows are enforced independently from their saved preferences. Defaults are 90 days; expiry runs daily. Live transcript fragments and local inference payloads follow the transcript window.</p></div>
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
             <div><strong>Participant consent kit is incomplete</strong><p>Use the approved participant-consent process for recordings; the in-product consent kit and legal review are not yet complete.</p></div>
           </div>
           <div className={styles.controlRow}>
-            <CircleAlert size={18} />
-            <div><strong>Account-wide export and deletion are not available</strong><p>Meeting-level deletion exists, but account-wide export-all and delete-all workflows remain unimplemented.</p></div>
+            <CheckCircle2 size={18} />
+            <div><strong>Account-wide export and deletion controls</strong><p>Export includes owner-scoped records and private file links; deletion removes Storage objects, Vault credentials and the authenticated account.</p></div>
           </div>
           <div className={styles.controlRow}>
             <CircleAlert size={18} />
