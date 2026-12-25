@@ -553,3 +553,23 @@ export async function savePrivacyRetention(
     body: JSON.stringify(preferences),
   });
 }
+
+export async function exportAccountData(accessToken: string): Promise<Blob> {
+  if (!apiBase) throw new Error("Set NEXT_PUBLIC_API_BASE_URL before connecting to the backend.");
+  const response = await fetch(`${apiBase}/api/v1/account/export`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.detail?.message || payload?.detail?.code || `Export failed (${response.status})`);
+  }
+  return response.blob();
+}
+
+export async function deleteAccount(accessToken: string): Promise<void> {
+  await apiRequest<void>("/api/v1/account/me", accessToken, {
+    method: "DELETE",
+    body: JSON.stringify({ confirmation: "DELETE MY ACCOUNT" }),
+  });
+}
