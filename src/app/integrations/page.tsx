@@ -63,6 +63,7 @@ type SyncedCalendarEvent = {
   start_value: string | null;
   end_value: string | null;
   html_link: string | null;
+  etag: string | null;
 };
 type IntegrationConnection = {
   id: string;
@@ -104,6 +105,7 @@ export default function IntegrationsPage() {
   const [calendarSyncState, setCalendarSyncState] = useState<CalendarSyncState | null>(null);
   const [syncedCalendarEvents, setSyncedCalendarEvents] = useState<SyncedCalendarEvent[]>([]);
   const [calendarSyncSummary, setCalendarSyncSummary] = useState("");
+  const [calendarEventTitleDrafts, setCalendarEventTitleDrafts] = useState<Record<string, string>>({});
   const [captureSubscriptions, setCaptureSubscriptions] = useState<CaptureSubscription[]>([]);
   const [preferences, setPreferences] = useState<Preferences>({
     timezone: "UTC",
@@ -214,6 +216,79 @@ export default function IntegrationsPage() {
     }
   };
 
+
+  const proposeCalendarEventUpdate = async (event: SyncedCalendarEvent) => {
+    if (!token || !event.etag) return;
+    const summary = (calendarEventTitleDrafts[event.provider_event_id] || "").trim();
+    if (!summary) {
+      setError("Enter the revised event title before proposing an update.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest("/api/v1/workflows/actions", token, {
+        method: "POST",
+        body: JSON.stringify({
+          workflow_type: "calendar_event_update",
+          trigger_type: "user",
+          action_type: "update_calendar_event",
+          destination: "calendar",
+          payload: {
+            event_id: event.provider_event_id,
+            expected_etag: event.etag,
+            updates: { summary },
+            send_updates: "none",
+          },
+          evidence: [{
+            source: "google_calendar",
+            event_id: event.provider_event_id,
+            event_etag: event.etag,
+          }],
+          idempotency_key: crypto.randomUUID(),
+        }),
+      });
+      setNotice("Calendar update proposed. It will not be applied until you approve it in My Actions.");
+      setCalendarEventTitleDrafts((current) => ({ ...current, [event.provider_event_id]: "" }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to propose the Calendar update.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const proposeCalendarEventDeletion = async (event: SyncedCalendarEvent) => {
+    if (!token || !event.etag) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest("/api/v1/workflows/actions", token, {
+        method: "POST",
+        body: JSON.stringify({
+          workflow_type: "calendar_event_delete",
+          trigger_type: "user",
+          action_type: "delete_calendar_event",
+          destination: "calendar",
+          payload: {
+            event_id: event.provider_event_id,
+            expected_etag: event.etag,
+            send_updates: "none",
+          },
+          evidence: [{
+            source: "google_calendar",
+            event_id: event.provider_event_id,
+            event_etag: event.etag,
+          }],
+          idempotency_key: crypto.randomUUID(),
+        }),
+      });
+      setNotice("Calendar deletion proposed. The event will remain unchanged unless you approve it in My Actions.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to propose the Calendar deletion.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const syncGoogleCalendar = async () => {
     if (!token) return;
@@ -668,6 +743,35 @@ export default function IntegrationsPage() {
                   <strong>{event.summary || "Untitled event"}</strong>
                   <p>{event.start_value ? new Date(event.start_value).toLocaleString() : "Time not specified"}</p>
                   <small>{event.status.replaceAll("_", " ")}</small>
+                  {event.etag && event.status !== "cancelled" && (
+                    <div className="field-grid">
+                      <input
+                        aria-label={`New title for ${event.summary || "calendar event"}`}
+                        value={calendarEventTitleDrafts[event.provider_event_id] || ""}
+                        onChange={(inputEvent) => setCalendarEventTitleDrafts((current) => ({
+                          ...current,
+                          [event.provider_event_id]: inputEvent.target.value,
+                        }))}
+                        placeholder="Revised event title"
+                      />
+                      <div className="button-row">
+                        <button
+                          className="secondary compact"
+                          disabled={busy || !(calendarEventTitleDrafts[event.provider_event_id] || "").trim()}
+                          onClick={() => void proposeCalendarEventUpdate(event)}
+                        >
+                          Propose update
+                        </button>
+                        <button
+                          className="secondary compact"
+                          disabled={busy}
+                          onClick={() => void proposeCalendarEventDeletion(event)}
+                        >
+                          Propose deletion
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 {event.html_link && (
                   <a className="secondary compact" href={event.html_link} target="_blank" rel="noreferrer">Open in Google Calendar</a>
