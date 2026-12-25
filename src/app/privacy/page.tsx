@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, CircleAlert, Database, FileAudio, LockKeyhole,
 import Link from "next/link";
 import type { Session } from "@supabase/supabase-js";
 
-import { apiConfigured, getFeatureFlags, getPrivacyRetention, savePrivacyRetention, type FeatureFlags, type PrivacyRetentionPreferences } from "@/lib/api";
+import { apiConfigured, getFeatureFlags, getPrivacyRetention, savePrivacyRetention, exportAccountData, deleteAccount, type FeatureFlags, type PrivacyRetentionPreferences } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import styles from "./privacy.module.css";
 
@@ -48,6 +48,11 @@ export default function PrivacyPage() {
   const [retentionSaving, setRetentionSaving] = useState(false);
   const [retentionError, setRetentionError] = useState("");
   const [retentionSaved, setRetentionSaved] = useState(false);
+  const [accountExporting, setAccountExporting] = useState(false);
+  const [accountDeleting, setAccountDeleting] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [accountMessage, setAccountMessage] = useState("");
+  const [accountError, setAccountError] = useState("");
 
   useEffect(() => {
     if (!supabase) return;
