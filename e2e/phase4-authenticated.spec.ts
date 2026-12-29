@@ -423,6 +423,10 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       const ownerTwoPage = await ownerTwoContext.newPage();
       await signInAs(ownerOnePage, request, email!, password!);
       await signInAs(ownerTwoPage, request, otherEmail!, otherPassword!);
+      // Init scripts populate storage on the first real origin navigation; about:blank
+      // deliberately does not expose localStorage.
+      await ownerOnePage.goto("/");
+      await ownerTwoPage.goto("/");
 
       const accessToken = async (page: Page) => page.evaluate(() => {
         const entry = Object.entries(window.localStorage).find(([key]) => key.includes("auth-token"));
