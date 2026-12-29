@@ -423,13 +423,38 @@ test.describe("Authenticated Phase 4 browser acceptance", () => {
       const ownerTwoPage = await ownerTwoContext.newPage();
       await signInAs(ownerOnePage, request, email!, password!);
       await signInAs(ownerTwoPage, request, otherEmail!, otherPassword!);
+      // Init scripts populate storage on the first real origin navigation; about:blank
+      // deliberately does not expose localStorage.
+      await ownerOnePage.goto("/");
+      await ownerTwoPage.goto("/");
 
+      const accessToken = async (page: Page) => page.evaluate(() => {
+        const entry = Object.entries(window.localStorage).find(([key]) => key.includes("auth-token"));
+        if (!entry) throw new Error("Supabase auth token was not persisted in this browser context.");
+        return (JSON.parse(entry[1]) as { access_token?: string }).access_token ?? "";
+      });
+      const ownerOneToken = await accessToken(ownerOnePage);
+      const ownerTwoToken = await accessToken(ownerTwoPage);
+      expect(ownerOneToken).not.toBe("");
+      expect(ownerTwoToken).not.toBe("");
+      expect(ownerOneToken).not.toBe(ownerTwoToken);
+
+      const ownerOneRequest = ownerOnePage.waitForRequest((request) =>
+        request.url().includes("/api/v1/commitments?"),
+      );
       await ownerOnePage.goto("/commitments");
+      const ownerOneApiRequest = await ownerOneRequest;
+      expect(ownerOneApiRequest.headers().authorization).toBe(`Bearer ${ownerOneToken}`);
       await expect(ownerOnePage.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
       await expect(ownerOnePage.getByText("Owner one private commitment", { exact: true })).toBeVisible();
       await expect(ownerOnePage.getByText("Owner two private commitment", { exact: true })).toHaveCount(0);
 
+      const ownerTwoRequest = ownerTwoPage.waitForRequest((request) =>
+        request.url().includes("/api/v1/commitments?"),
+      );
       await ownerTwoPage.goto("/commitments");
+      const ownerTwoApiRequest = await ownerTwoRequest;
+      expect(ownerTwoApiRequest.headers().authorization).toBe(`Bearer ${ownerTwoToken}`);
       await expect(ownerTwoPage.getByRole("heading", { name: "Commitment Ledger" })).toBeVisible();
       await expect(ownerTwoPage.getByText("Owner two private commitment", { exact: true })).toBeVisible();
       await expect(ownerTwoPage.getByText("Owner one private commitment", { exact: true })).toHaveCount(0);
